@@ -74,10 +74,15 @@ pub struct Library {
     /// Seconds listened per day (days since 1970-01-01). Added later, like `history`.
     #[serde(default)]
     pub listening: BTreeMap<u32, u32>,
+    /// Recent searches, newest first. Added later, like `history`.
+    #[serde(default)]
+    pub searches: Vec<String>,
 }
 
 /// How many recently played tracks are kept.
 pub const HISTORY_LIMIT: usize = 40;
+/// How many recent searches are kept.
+pub const SEARCH_LIMIT: usize = 8;
 /// How many days of listening time are kept.
 const LISTENING_DAYS: u32 = 60;
 
@@ -146,6 +151,19 @@ impl Library {
         self.history.retain(|existing| existing.video_id != saved.video_id);
         self.history.insert(0, saved);
         self.history.truncate(HISTORY_LIMIT);
+    }
+
+    /// Notes a search: it moves to the front of the recent searches (the same words in another
+    /// case count as the same search).
+    pub fn add_search(&mut self, query: &str) {
+        let query = query.trim();
+        if query.is_empty() {
+            return;
+        }
+        let lowered = query.to_lowercase();
+        self.searches.retain(|existing| existing.to_lowercase() != lowered);
+        self.searches.insert(0, query.to_owned());
+        self.searches.truncate(SEARCH_LIMIT);
     }
 
     /// Adds listening time to `day` and forgets days older than the retention window.
@@ -285,6 +303,21 @@ mod tests {
             library.record_play(&sample(&format!("{index:011}")));
         }
         assert_eq!(library.history.len(), HISTORY_LIMIT);
+    }
+
+    #[test]
+    fn recent_searches_keep_the_newest_first_without_repeats() {
+        let mut library = Library::new();
+        library.add_search("adam shamil");
+        library.add_search("  ");
+        library.add_search("hael husaini");
+        library.add_search("Adam Shamil");
+        assert_eq!(library.searches, vec!["Adam Shamil", "hael husaini"]);
+        for n in 0..20 {
+            library.add_search(&format!("song {n}"));
+        }
+        assert_eq!(library.searches.len(), SEARCH_LIMIT);
+        assert_eq!(library.searches[0], "song 19");
     }
 
     #[test]
