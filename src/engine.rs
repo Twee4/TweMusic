@@ -344,15 +344,25 @@ impl Engine {
         self.settings.volume
     }
 
-    /// Sets the volume (0 to 100) and remembers it; moving the slider also lifts a mute.
+    /// Sets the volume (0 to 100). It is saved by `save_settings` once the slider is let go.
     pub fn set_volume(&mut self, percent: u8) {
         let percent = percent.min(100);
-        self.update_settings(|settings| settings.volume = percent);
-        self.muted = false;
+        if percent == self.settings.volume && !self.muted {
+            return;
+        }
+        self.settings.volume = percent;
+        let was_muted = std::mem::replace(&mut self.muted, false);
         if let Some(player) = self.mpv.as_mut() {
             let _ = player.set_volume(f64::from(percent));
-            let _ = player.set_mute(false);
+            if was_muted {
+                let _ = player.set_mute(false);
+            }
         }
+    }
+
+    /// Writes the settings file as it is now.
+    pub fn save_settings(&mut self) {
+        self.update_settings(|_| {});
     }
 
     pub fn toggle_mute(&mut self) {
@@ -366,19 +376,19 @@ impl Engine {
         self.settings.repeat
     }
 
-    /// Off, then the whole queue, then the current song.
-    pub fn cycle_repeat(&mut self) {
-        let next = (self.settings.repeat + 1) % 3;
-        self.update_settings(|settings| settings.repeat = next);
+    /// Repeat: 0 off, 1 the whole queue, 2 the current song.
+    pub fn set_repeat(&mut self, mode: u8) {
+        let mode = mode.min(2);
+        self.update_settings(|settings| settings.repeat = mode);
         // A song lined up to follow gaplessly would be the wrong one under repeat-one.
-        if next == 2 {
+        if mode == 2 {
             if let Some(player) = self.mpv.as_mut() {
                 player.clear_queued();
             }
             self.queued_next = None;
             self.prefetch_tried = None;
         }
-        self.notify(match next {
+        self.notify(match mode {
             1 => "Repeat: the whole queue",
             2 => "Repeat: this song",
             _ => "Repeat off",

@@ -664,44 +664,101 @@ component Field inherits Rectangle {
     }
 }
 
-// A small horizontal slider (0 to 1); press or drag anywhere on it to set the value.
+// A Material 3 Expressive slider (0 to 1): a filled pill and an empty pill with a tall handle
+// between them. Press or drag anywhere on it to set the value; the handle thins while held.
 component VolumeSlider inherits Rectangle {
     in property <float> value;
     out property <bool> hovered: sta.has-hover;
     callback changed(float);
-    width: 84px;
+    callback released();
+    // While held, follow the pointer at once instead of waiting for the value to come back.
+    property <float> held-value;
+    property <float> shown: sta.pressed ? root.held-value : root.value;
+    property <length> track-height: 24px;
+    property <length> handle-width: sta.pressed ? 3px : 5px;
+    property <length> gap: 5px;
+    property <length> handle-x: (root.width - root.handle-width) * root.shown;
+    width: 120px;
     height: 36px;
+    // Filled part, up to the handle.
     Rectangle {
-        y: (parent.height - 4px) / 2;
-        width: parent.width;
-        height: 4px;
-        border-radius: 2px;
-        background: Palette.ink-soft.with-alpha(0.3);
+        x: 0px;
+        y: (root.height - root.track-height) / 2;
+        width: max(0px, root.handle-x - root.gap);
+        height: root.track-height;
+        border-radius: root.track-height / 2;
+        background: Palette.accent;
+        visible: self.width > 1px;
+    }
+    // Empty part, after the handle, with a dot at its end.
+    Rectangle {
+        x: root.handle-x + root.handle-width + root.gap;
+        y: (root.height - root.track-height) / 2;
+        width: max(0px, root.width - self.x);
+        height: root.track-height;
+        border-radius: root.track-height / 2;
+        background: Palette.accent.with-alpha(0.28);
+        visible: self.width > 1px;
         Rectangle {
-            width: parent.width * root.value;
-            height: parent.height;
+            x: parent.width - 12px;
+            y: (parent.height - 4px) / 2;
+            width: 4px;
+            height: 4px;
             border-radius: 2px;
             background: Palette.accent;
+            visible: parent.width > 20px;
         }
     }
+    // The handle.
     Rectangle {
-        x: (root.width - 14px) * root.value;
-        y: (root.height - 14px) / 2;
-        width: sta.pressed ? 18px : 14px;
-        height: self.width;
+        x: root.handle-x;
+        width: root.handle-width;
+        height: root.height;
         border-radius: self.width / 2;
         background: Palette.accent;
-        animate width { duration: 200ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
+        animate width { duration: 180ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
     }
     sta := TouchArea {
         pointer-event(event) => {
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
-                root.changed(max(0.0, min(self.mouse-x / root.width, 1.0)));
+                root.held-value = max(0.0, min(self.mouse-x / root.width, 1.0));
+                root.changed(root.held-value);
+            }
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                root.released();
             }
         }
         moved => {
-            if (self.pressed) { root.changed(max(0.0, min(self.mouse-x / root.width, 1.0))); }
+            if (self.pressed) {
+                root.held-value = max(0.0, min(self.mouse-x / root.width, 1.0));
+                root.changed(root.held-value);
+            }
         }
+    }
+}
+
+// One choice in the sleep timer row.
+component SleepOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback picked();
+    height: 36px;
+    width: txt.preferred-width + 22px;
+    border-radius: 18px;
+    background: root.selected ? Palette.accent : (ota.pressed ? Palette.state-layer : (ota.has-hover ? Palette.glass-hover : #00000000));
+    animate background { duration: 140ms; }
+    transform-scale-x: ota.pressed ? 1.08 : 1.0;
+    animate transform-scale-x { duration: 450ms; easing: cubic-bezier(0.3, 1.7, 0.5, 1); }
+    ota := TouchArea {
+        clicked => { root.picked(); }
+    }
+    txt := Text {
+        text: root.label;
+        font-size: 13px;
+        font-weight: 600;
+        color: root.selected ? Palette.on-accent : Palette.on-surface;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 }
 
@@ -1098,13 +1155,28 @@ export component AppWindow inherits Window {
     // Repeat: 0 off, 1 the whole queue, 2 this song.
     in property <int> repeat: 0;
     callback set-volume(float);
+    // The slider was let go: remember the volume.
+    callback commit-volume();
     callback toggle-mute();
-    callback cycle-repeat();
+    callback set-repeat(int);
     // The quick tools row under the player bar: out of the way until the pointer is on the bottom
     // edge or on the row, or pinned open.
     in-out property <bool> tools-pinned: false;
-    property <bool> tools-open: root.tools-pinned || tools-strip.has-hover || tools-row-ta.has-hover
+    // What the tools row shows: 0 the tools, 1 the sleep timer's choices, 2 the repeat choices.
+    property <int> row-mode: 0;
+    property <bool> tools-want: root.tools-pinned || root.row-mode != 0 || tools-strip.has-hover || tools-row-ta.has-hover
         || t-sleep.hovered || t-shuffle.hovered || t-repeat.hovered || t-now.hovered || t-queue.hovered || t-volume.hovered || t-slider.hovered || t-pin.hovered;
+    // The row stays out a little after nothing asks for it any more: Slint only notices what is
+    // under the pointer when it moves, so a pick that swaps the buttons under a resting pointer
+    // would otherwise close the row at once.
+    property <bool> tools-hold: false;
+    property <bool> tools-open: root.tools-want || root.tools-hold;
+    changed tools-want => { root.tools-hold = !root.tools-want; }
+    Timer {
+        interval: 1800ms;
+        running: root.tools-hold;
+        triggered => { root.tools-hold = false; }
+    }
     property <length> tools-shift: root.tools-open ? 56px : 0px;
     animate tools-shift { duration: 380ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
     // Starts shuffled playback from songs like the ones the person plays.
@@ -2097,9 +2169,10 @@ export component AppWindow inherits Window {
 
     // Message bar
     if root.notice != "" : Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: parent.height - 170px;
-        width: min(parent.width - 64px, 520px);
+        // Centred on the player bar and just above it, wherever the bar is.
+        x: player-bar.x + (player-bar.width - self.width) / 2;
+        y: player-bar.y - self.height - 12px;
+        width: min(player-bar.width - 32px, 520px);
         height: 48px;
         border-radius: 14px;
         background: Palette.glass-solid;
@@ -2116,7 +2189,7 @@ export component AppWindow inherits Window {
 
     // Quick tools: shortcuts that stay hidden until needed.
     tools-row := Rectangle {
-        width: 396px + (root.sleep-label != "" ? 74px : 0px);
+        width: root.row-mode == 0 ? 432px + (root.sleep-label != "" ? 74px : 0px) : (root.row-mode == 1 ? 396px : 320px);
         animate width { duration: 300ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
         height: 44px;
         x: tools-strip.x + (tools-strip.width - self.width) / 2;
@@ -2129,6 +2202,12 @@ export component AppWindow inherits Window {
         opacity: root.tools-open ? 1 : 0;
         animate opacity { duration: 160ms; }
         tools-row-ta := TouchArea { }
+        Rectangle {
+            x: root.row-mode == 0 ? 0px : -24px;
+            opacity: root.row-mode == 0 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate x { duration: 420ms; easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            animate opacity { duration: 200ms; }
         HorizontalLayout {
             padding: 4px;
             spacing: 4px;
@@ -2139,7 +2218,7 @@ export component AppWindow inherits Window {
                 icon-size: 20px;
                 fill: root.sleep-label != "" ? Palette.accent : #00000000;
                 ink: root.sleep-label != "" ? Palette.on-accent : Palette.ink;
-                clicked => { root.tools-pinned = true; sleep-menu.show(); }
+                clicked => { root.row-mode = 1; }
             }
             if root.sleep-label != "" : VerticalLayout {
                 alignment: center;
@@ -2164,7 +2243,7 @@ export component AppWindow inherits Window {
                 icon-size: 20px;
                 fill: root.repeat > 0 ? Palette.accent : #00000000;
                 ink: root.repeat > 0 ? Palette.on-accent : Palette.ink;
-                clicked => { root.cycle-repeat(); }
+                clicked => { root.row-mode = 2; }
             }
             t-now := RoundButton {
                 glyph: Glyphs.note;
@@ -2196,6 +2275,7 @@ export component AppWindow inherits Window {
             t-slider := VolumeSlider {
                 value: root.muted ? 0.0 : root.volume;
                 changed(fraction) => { root.set-volume(fraction); }
+                released => { root.commit-volume(); }
             }
             t-pin := RoundButton {
                 glyph: Glyphs.pin;
@@ -2206,25 +2286,54 @@ export component AppWindow inherits Window {
                 clicked => { root.tools-pinned = !root.tools-pinned; }
             }
         }
-        sleep-menu := PopupWindow {
-            x: parent.width - 212px;
-            y: -(16px + 40px * 6) - 72px;
-            width: 200px;
-            height: 16px + 40px * 6;
-            Rectangle {
-                background: Palette.glass-solid;
-                border-radius: 18px;
-                drop-shadow-blur: 20px;
-                drop-shadow-color: #00000080;
-                VerticalLayout {
-                    padding: 8px;
-                    MenuItem { glyph: Glyphs.moon; label: "Off"; activated => { root.set-sleep(0); } }
-                    MenuItem { glyph: Glyphs.moon; label: "15 minutes"; activated => { root.set-sleep(15); } }
-                    MenuItem { glyph: Glyphs.moon; label: "30 minutes"; activated => { root.set-sleep(30); } }
-                    MenuItem { glyph: Glyphs.moon; label: "45 minutes"; activated => { root.set-sleep(45); } }
-                    MenuItem { glyph: Glyphs.moon; label: "60 minutes"; activated => { root.set-sleep(60); } }
-                    MenuItem { glyph: Glyphs.moon; label: "End of this song"; activated => { root.set-sleep(-1); } }
+        }
+        // The sleep timer's choices take the place of the tools until one is picked.
+        Rectangle {
+            x: root.row-mode == 1 ? 0px : 24px;
+            opacity: root.row-mode == 1 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate x { duration: 420ms; easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            animate opacity { duration: 200ms; }
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: center;
+                RoundButton {
+                    glyph: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
+                    diameter: 36px;
+                    icon-size: 20px;
+                    fill: #00000000;
+                    clicked => { root.row-mode = 0; }
                 }
+                SleepOption { label: "Off"; picked => { root.set-sleep(0); root.row-mode = 0; } }
+                SleepOption { label: "15m"; picked => { root.set-sleep(15); root.row-mode = 0; } }
+                SleepOption { label: "30m"; picked => { root.set-sleep(30); root.row-mode = 0; } }
+                SleepOption { label: "45m"; picked => { root.set-sleep(45); root.row-mode = 0; } }
+                SleepOption { label: "60m"; picked => { root.set-sleep(60); root.row-mode = 0; } }
+                SleepOption { label: "Song end"; picked => { root.set-sleep(-1); root.row-mode = 0; } }
+            }
+        }
+        // The repeat choices; the one in use is lit.
+        Rectangle {
+            x: root.row-mode == 2 ? 0px : 24px;
+            opacity: root.row-mode == 2 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate x { duration: 420ms; easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            animate opacity { duration: 200ms; }
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: center;
+                RoundButton {
+                    glyph: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
+                    diameter: 36px;
+                    icon-size: 20px;
+                    fill: #00000000;
+                    clicked => { root.row-mode = 0; }
+                }
+                SleepOption { label: "Off"; selected: root.repeat == 0; picked => { root.set-repeat(0); root.row-mode = 0; } }
+                SleepOption { label: "Whole queue"; selected: root.repeat == 1; picked => { root.set-repeat(1); root.row-mode = 0; } }
+                SleepOption { label: "This song"; selected: root.repeat == 2; picked => { root.set-repeat(2); root.row-mode = 0; } }
             }
         }
     }
