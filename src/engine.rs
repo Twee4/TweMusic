@@ -366,19 +366,19 @@ impl Engine {
         self.settings.repeat
     }
 
-    /// Off, then the whole queue, then the current song.
-    pub fn cycle_repeat(&mut self) {
-        let next = (self.settings.repeat + 1) % 3;
-        self.update_settings(|settings| settings.repeat = next);
+    /// Repeat: 0 off, 1 the whole queue, 2 the current song.
+    pub fn set_repeat(&mut self, mode: u8) {
+        let mode = mode.min(2);
+        self.update_settings(|settings| settings.repeat = mode);
         // A song lined up to follow gaplessly would be the wrong one under repeat-one.
-        if next == 2 {
+        if mode == 2 {
             if let Some(player) = self.mpv.as_mut() {
                 player.clear_queued();
             }
             self.queued_next = None;
             self.prefetch_tried = None;
         }
-        self.notify(match next {
+        self.notify(match mode {
             1 => "Repeat: the whole queue",
             2 => "Repeat: this song",
             _ => "Repeat off",

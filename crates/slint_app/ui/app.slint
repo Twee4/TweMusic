@@ -708,12 +708,13 @@ component VolumeSlider inherits Rectangle {
 // One choice in the sleep timer row.
 component SleepOption inherits Rectangle {
     in property <string> label;
+    in property <bool> selected: false;
     callback picked();
     height: 36px;
     width: txt.preferred-width + 22px;
     border-radius: 18px;
-    background: ota.pressed ? Palette.state-layer : (ota.has-hover ? Palette.glass-hover : #00000000);
-    animate background { duration: 100ms; }
+    background: root.selected ? Palette.accent : (ota.pressed ? Palette.state-layer : (ota.has-hover ? Palette.glass-hover : #00000000));
+    animate background { duration: 140ms; }
     transform-scale-x: ota.pressed ? 1.08 : 1.0;
     animate transform-scale-x { duration: 450ms; easing: cubic-bezier(0.3, 1.7, 0.5, 1); }
     ota := TouchArea {
@@ -723,7 +724,7 @@ component SleepOption inherits Rectangle {
         text: root.label;
         font-size: 13px;
         font-weight: 600;
-        color: Palette.on-surface;
+        color: root.selected ? Palette.on-accent : Palette.on-surface;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -1123,13 +1124,13 @@ export component AppWindow inherits Window {
     in property <int> repeat: 0;
     callback set-volume(float);
     callback toggle-mute();
-    callback cycle-repeat();
+    callback set-repeat(int);
     // The quick tools row under the player bar: out of the way until the pointer is on the bottom
     // edge or on the row, or pinned open.
     in-out property <bool> tools-pinned: false;
-    // The tools row is showing the sleep timer's choices instead of the tools.
-    property <bool> sleep-choosing: false;
-    property <bool> tools-open: root.tools-pinned || root.sleep-choosing || tools-strip.has-hover || tools-row-ta.has-hover
+    // What the tools row shows: 0 the tools, 1 the sleep timer's choices, 2 the repeat choices.
+    property <int> row-mode: 0;
+    property <bool> tools-open: root.tools-pinned || root.row-mode != 0 || tools-strip.has-hover || tools-row-ta.has-hover
         || t-sleep.hovered || t-shuffle.hovered || t-repeat.hovered || t-now.hovered || t-queue.hovered || t-volume.hovered || t-slider.hovered || t-pin.hovered;
     property <length> tools-shift: root.tools-open ? 56px : 0px;
     animate tools-shift { duration: 380ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
@@ -2143,7 +2144,7 @@ export component AppWindow inherits Window {
 
     // Quick tools: shortcuts that stay hidden until needed.
     tools-row := Rectangle {
-        width: 396px + (root.sleep-label != "" && !root.sleep-choosing ? 74px : 0px);
+        width: root.row-mode == 0 ? 396px + (root.sleep-label != "" ? 74px : 0px) : (root.row-mode == 1 ? 396px : 320px);
         animate width { duration: 300ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
         height: 44px;
         x: tools-strip.x + (tools-strip.width - self.width) / 2;
@@ -2157,7 +2158,11 @@ export component AppWindow inherits Window {
         animate opacity { duration: 160ms; }
         tools-row-ta := TouchArea { }
         Rectangle {
-            visible: !root.sleep-choosing;
+            x: root.row-mode == 0 ? 0px : -24px;
+            opacity: root.row-mode == 0 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate x { duration: 420ms; easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            animate opacity { duration: 200ms; }
         HorizontalLayout {
             padding: 4px;
             spacing: 4px;
@@ -2168,7 +2173,7 @@ export component AppWindow inherits Window {
                 icon-size: 20px;
                 fill: root.sleep-label != "" ? Palette.accent : #00000000;
                 ink: root.sleep-label != "" ? Palette.on-accent : Palette.ink;
-                clicked => { root.sleep-choosing = true; }
+                clicked => { root.row-mode = 1; }
             }
             if root.sleep-label != "" : VerticalLayout {
                 alignment: center;
@@ -2193,7 +2198,7 @@ export component AppWindow inherits Window {
                 icon-size: 20px;
                 fill: root.repeat > 0 ? Palette.accent : #00000000;
                 ink: root.repeat > 0 ? Palette.on-accent : Palette.ink;
-                clicked => { root.cycle-repeat(); }
+                clicked => { root.row-mode = 2; }
             }
             t-now := RoundButton {
                 glyph: Glyphs.note;
@@ -2237,23 +2242,53 @@ export component AppWindow inherits Window {
         }
         }
         // The sleep timer's choices take the place of the tools until one is picked.
-        if root.sleep-choosing : HorizontalLayout {
-            padding: 4px;
-            spacing: 4px;
-            alignment: center;
-            RoundButton {
-                glyph: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
-                diameter: 36px;
-                icon-size: 20px;
-                fill: #00000000;
-                clicked => { root.sleep-choosing = false; }
+        Rectangle {
+            x: root.row-mode == 1 ? 0px : 24px;
+            opacity: root.row-mode == 1 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate x { duration: 420ms; easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            animate opacity { duration: 200ms; }
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: center;
+                RoundButton {
+                    glyph: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
+                    diameter: 36px;
+                    icon-size: 20px;
+                    fill: #00000000;
+                    clicked => { root.row-mode = 0; }
+                }
+                SleepOption { label: "Off"; picked => { root.set-sleep(0); root.row-mode = 0; } }
+                SleepOption { label: "15m"; picked => { root.set-sleep(15); root.row-mode = 0; } }
+                SleepOption { label: "30m"; picked => { root.set-sleep(30); root.row-mode = 0; } }
+                SleepOption { label: "45m"; picked => { root.set-sleep(45); root.row-mode = 0; } }
+                SleepOption { label: "60m"; picked => { root.set-sleep(60); root.row-mode = 0; } }
+                SleepOption { label: "Song end"; picked => { root.set-sleep(-1); root.row-mode = 0; } }
             }
-            SleepOption { label: "Off"; picked => { root.set-sleep(0); root.sleep-choosing = false; } }
-            SleepOption { label: "15m"; picked => { root.set-sleep(15); root.sleep-choosing = false; } }
-            SleepOption { label: "30m"; picked => { root.set-sleep(30); root.sleep-choosing = false; } }
-            SleepOption { label: "45m"; picked => { root.set-sleep(45); root.sleep-choosing = false; } }
-            SleepOption { label: "60m"; picked => { root.set-sleep(60); root.sleep-choosing = false; } }
-            SleepOption { label: "Song end"; picked => { root.set-sleep(-1); root.sleep-choosing = false; } }
+        }
+        // The repeat choices; the one in use is lit.
+        Rectangle {
+            x: root.row-mode == 2 ? 0px : 24px;
+            opacity: root.row-mode == 2 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate x { duration: 420ms; easing: cubic-bezier(0.3, 1.2, 0.5, 1); }
+            animate opacity { duration: 200ms; }
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: center;
+                RoundButton {
+                    glyph: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
+                    diameter: 36px;
+                    icon-size: 20px;
+                    fill: #00000000;
+                    clicked => { root.row-mode = 0; }
+                }
+                SleepOption { label: "Off"; selected: root.repeat == 0; picked => { root.set-repeat(0); root.row-mode = 0; } }
+                SleepOption { label: "Whole queue"; selected: root.repeat == 1; picked => { root.set-repeat(1); root.row-mode = 0; } }
+                SleepOption { label: "This song"; selected: root.repeat == 2; picked => { root.set-repeat(2); root.row-mode = 0; } }
+            }
         }
     }
 
