@@ -73,7 +73,14 @@ impl Tray for TweTray {
             ("Play", "media-playback-start")
         };
         vec![
-            item("Show TweMusic", "multimedia-player", TrayCommand::Show),
+            StandardItem {
+                label: "Show TweMusic".into(),
+                // The app's own notes, not a generic themed icon that some themes draw oddly.
+                icon_data: app_icon_png(self.dark_panel),
+                activate: Box::new(|tray: &mut TweTray| tray.send(TrayCommand::Show)),
+                ..Default::default()
+            }
+            .into(),
             MenuItem::Separator,
             item("Previous", "media-skip-backward", TrayCommand::Previous),
             item(label, icon, TrayCommand::PlayPause),
@@ -157,6 +164,25 @@ fn render_icon(size: usize, ink: [u8; 3]) -> Vec<u8> {
         }
     }
     data
+}
+
+/// The notes icon as PNG bytes, for the menu entry (empty if encoding fails).
+fn app_icon_png(dark_panel: bool) -> Vec<u8> {
+    use image::ImageEncoder;
+    const SIZE: usize = 32;
+    let ink = if dark_panel { [0xF2, 0xF2, 0xF2] } else { [0x2B, 0x27, 0x33] };
+    let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
+    for argb in render_icon(SIZE, ink).chunks_exact(4) {
+        rgba.extend_from_slice(&[argb[1], argb[2], argb[3], argb[0]]);
+    }
+    let mut png = Vec::new();
+    let encoded = image::codecs::png::PngEncoder::new(&mut png).write_image(
+        &rgba,
+        SIZE as u32,
+        SIZE as u32,
+        image::ExtendedColorType::Rgba8,
+    );
+    if encoded.is_ok() { png } else { Vec::new() }
 }
 
 fn pixmap(size: usize, dark_panel: bool) -> ksni::Icon {
