@@ -478,6 +478,10 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let engine = Rc::clone(&engine);
+        window.on_commit_volume(move || engine.borrow_mut().save_settings());
+    }
+    {
+        let engine = Rc::clone(&engine);
         window.on_toggle_mute(move || engine.borrow_mut().toggle_mute());
     }
     {
