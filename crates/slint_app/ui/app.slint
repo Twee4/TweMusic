@@ -1164,8 +1164,19 @@ export component AppWindow inherits Window {
     in-out property <bool> tools-pinned: false;
     // What the tools row shows: 0 the tools, 1 the sleep timer's choices, 2 the repeat choices.
     property <int> row-mode: 0;
-    property <bool> tools-open: root.tools-pinned || root.row-mode != 0 || tools-strip.has-hover || tools-row-ta.has-hover
+    property <bool> tools-want: root.tools-pinned || root.row-mode != 0 || tools-strip.has-hover || tools-row-ta.has-hover
         || t-sleep.hovered || t-shuffle.hovered || t-repeat.hovered || t-now.hovered || t-queue.hovered || t-volume.hovered || t-slider.hovered || t-pin.hovered;
+    // The row stays out a little after nothing asks for it any more: Slint only notices what is
+    // under the pointer when it moves, so a pick that swaps the buttons under a resting pointer
+    // would otherwise close the row at once.
+    property <bool> tools-hold: false;
+    property <bool> tools-open: root.tools-want || root.tools-hold;
+    changed tools-want => { root.tools-hold = !root.tools-want; }
+    Timer {
+        interval: 1800ms;
+        running: root.tools-hold;
+        triggered => { root.tools-hold = false; }
+    }
     property <length> tools-shift: root.tools-open ? 56px : 0px;
     animate tools-shift { duration: 380ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
     // Starts shuffled playback from songs like the ones the person plays.
