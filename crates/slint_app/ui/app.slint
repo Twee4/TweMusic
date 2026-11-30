@@ -248,46 +248,11 @@ component PopupItem inherits Rectangle {
     }
 }
 
-// The right-click menu of a home card: one entry, Play next. Put it anywhere inside the card and
-// call show-at with the pointer's position in the card.
-component CardMenu inherits Rectangle {
-    callback play-next();
-    property <length> at-x;
-    property <length> at-y;
-    public function show-at(pointer-x: length, pointer-y: length) {
-        root.at-x = pointer-x;
-        root.at-y = pointer-y;
-        popup.show();
-    }
-    width: 0px;
-    height: 0px;
-    popup := PopupWindow {
-        x: root.at-x;
-        y: root.at-y;
-        width: 196px;
-        height: 56px;
-        Rectangle {
-            background: Palette.glass-solid;
-            border-radius: 18px;
-            drop-shadow-blur: 20px;
-            drop-shadow-color: #00000080;
-            VerticalLayout {
-                padding: 8px;
-                PopupItem {
-                    glyph: Glyphs.play-next;
-                    label: "Play next";
-                    activated => { root.play-next(); }
-                }
-            }
-        }
-    }
-}
-
 component QuickCard inherits Rectangle {
     in property <Song> song;
     out property <bool> hovering: ta.has-hover;
     callback clicked();
-    callback play-next();
+    callback context-menu(length, length);
     height: 56px;
     // Pressing stretches the whole element sideways about its centre (the height never changes)
     // and it springs back to the centre.
@@ -327,14 +292,11 @@ component QuickCard inherits Rectangle {
         ring-radius: root.border-radius;
         activated => { root.clicked(); }
     }
-    menu := CardMenu {
-        play-next => { root.play-next(); }
-    }
     ta := TouchArea {
         clicked => { root.clicked(); }
         pointer-event(event) => {
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
-                menu.show-at(self.mouse-x, self.mouse-y);
+                root.context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -345,7 +307,7 @@ component ShelfCard inherits Rectangle {
     out property <bool> focused: card-focus.focused;
     out property <bool> hovering: ta.has-hover;
     callback clicked();
-    callback play-next();
+    callback context-menu(length, length);
     // The shelf sets the width so a row of cards fills the page; the cover stays square.
     width: 156px;
     height: self.width + 64px;
@@ -377,14 +339,11 @@ component ShelfCard inherits Rectangle {
         ring-radius: 12px;
         activated => { root.clicked(); }
     }
-    menu := CardMenu {
-        play-next => { root.play-next(); }
-    }
     ta := TouchArea {
         clicked => { root.clicked(); }
         pointer-event(event) => {
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
-                menu.show-at(self.mouse-x, self.mouse-y);
+                root.context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -394,7 +353,7 @@ component Shelf inherits VerticalLayout {
     in property <string> heading;
     in property <[Song]> songs;
     callback picked(int);
-    callback play-next(int);
+    callback context-menu(int, length, length);
     // Asks the page to scroll so a focused card (its top on screen, and its height) is in view.
     callback reveal(length, length);
     // The pointer rests on a card: the page can look its stream up before it is pressed.
@@ -447,7 +406,7 @@ component Shelf inherits VerticalLayout {
             width: strip.card-w;
             song: song;
             clicked => { root.picked(i); }
-            play-next => { root.play-next(i); }
+            context-menu(ax, ay) => { root.context-menu(i, ax, ay); }
             changed hovering => {
                 if (self.hovering) { root.warm(i); }
             }
@@ -468,7 +427,7 @@ component PickCard inherits Rectangle {
     in property <string> why;
     in property <bool> playing;
     callback clicked();
-    callback play-next();
+    callback context-menu(length, length);
     height: 148px;
     // Pressing stretches the whole element sideways about its centre (the height never changes)
     // and it springs back to the centre.
@@ -537,14 +496,11 @@ component PickCard inherits Rectangle {
         ring-radius: root.border-radius;
         activated => { root.clicked(); }
     }
-    menu := CardMenu {
-        play-next => { root.play-next(); }
-    }
     ta := TouchArea {
         clicked => { root.clicked(); }
         pointer-event(event) => {
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
-                menu.show-at(self.mouse-x, self.mouse-y);
+                root.context-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
         }
     }
@@ -1313,6 +1269,20 @@ export component AppWindow inherits Window {
     // The page column: right of the rail (32 + 80 + 24), with a 32 margin on the right.
     property <length> column-width: root.width - 136px - 32px - 32px;
 
+    // The home cards' right-click menu: one menu for the whole window, placed from the pointer's
+    // position in the window.
+    property <int> card-menu-kind;
+    property <int> card-menu-index;
+    property <length> card-menu-x;
+    property <length> card-menu-y;
+    function open-card-menu(kind: int, index: int, pointer-x: length, pointer-y: length) {
+        root.card-menu-kind = kind;
+        root.card-menu-index = index;
+        root.card-menu-x = pointer-x;
+        root.card-menu-y = pointer-y;
+        card-popup.show();
+    }
+
     function open-search() {
         if (root.screen != 3) {
             root.return-screen = root.screen;
@@ -1523,7 +1493,7 @@ export component AppWindow inherits Window {
                     why: root.pick-why;
                     playing: root.playing && root.now-title == root.pick.title;
                     clicked => { root.play-pick(); }
-                    play-next => { root.queue-next(0, 0); }
+                    context-menu(ax, ay) => { root.open-card-menu(0, 0, ax, ay); }
                     changed hovering => { if (self.hovering) { root.warm-song(0, 0); } }
                 }
                 GridLayout {
@@ -1533,7 +1503,7 @@ export component AppWindow inherits Window {
                         col: mod(i, 2);
                         song: song;
                         clicked => { root.play-recent(i); }
-                        play-next => { root.queue-next(2, i); }
+                        context-menu(ax, ay) => { root.open-card-menu(2, i, ax, ay); }
                         changed hovering => { if (self.hovering) { root.warm-song(2, i); } }
                     }
                 }
@@ -1541,7 +1511,7 @@ export component AppWindow inherits Window {
                     heading: "More like today's pick";
                     songs: root.more;
                     picked(i) => { root.play-more(i); }
-                    play-next(i) => { root.queue-next(1, i); }
+                    context-menu(i, ax, ay) => { root.open-card-menu(1, i, ax, ay); }
                     warm(i) => { root.warm-song(1, i); }
                     reveal(y, h) => { home-scroll.content-y = root.scrolled-y(home-scroll.content-y, y, h, home-scroll.absolute-position.y, home-scroll.height); }
                 }
@@ -1549,7 +1519,7 @@ export component AppWindow inherits Window {
                     heading: "Recently played";
                     songs: root.recent;
                     picked(i) => { root.play-recent(i); }
-                    play-next(i) => { root.queue-next(2, i); }
+                    context-menu(i, ax, ay) => { root.open-card-menu(2, i, ax, ay); }
                     warm(i) => { root.warm-song(2, i); }
                     reveal(y, h) => { home-scroll.content-y = root.scrolled-y(home-scroll.content-y, y, h, home-scroll.absolute-position.y, home-scroll.height); }
                 }
@@ -1557,7 +1527,7 @@ export component AppWindow inherits Window {
                     heading: "Liked songs";
                     songs: root.liked;
                     picked(i) => { root.play-liked(i); }
-                    play-next(i) => { root.queue-next(3, i); }
+                    context-menu(i, ax, ay) => { root.open-card-menu(3, i, ax, ay); }
                     warm(i) => { root.warm-song(3, i); }
                     reveal(y, h) => { home-scroll.content-y = root.scrolled-y(home-scroll.content-y, y, h, home-scroll.absolute-position.y, home-scroll.height); }
                 }
@@ -2477,6 +2447,28 @@ export component AppWindow inherits Window {
                 SleepOption { label: "Off"; selected: root.repeat == 0; picked => { root.set-repeat(0); root.row-mode = 0; } }
                 SleepOption { label: "Whole queue"; selected: root.repeat == 1; picked => { root.set-repeat(1); root.row-mode = 0; } }
                 SleepOption { label: "This song"; selected: root.repeat == 2; picked => { root.set-repeat(2); root.row-mode = 0; } }
+            }
+        }
+    }
+
+
+    card-popup := PopupWindow {
+        x: min(root.card-menu-x, root.width - 204px);
+        y: min(root.card-menu-y, root.height - 64px);
+        width: 196px;
+        height: 56px;
+        Rectangle {
+            background: Palette.glass-solid;
+            border-radius: 18px;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000080;
+            VerticalLayout {
+                padding: 8px;
+                PopupItem {
+                    glyph: Glyphs.play-next;
+                    label: "Play next";
+                    activated => { root.queue-next(root.card-menu-kind, root.card-menu-index); }
+                }
             }
         }
     }
