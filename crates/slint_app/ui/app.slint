@@ -213,10 +213,46 @@ component RoundButton inherits Rectangle {
     }
 }
 
+// The right-click menu of a home card: one entry, Play next. Put it anywhere inside the card and
+// call show-at with the pointer's position in the card.
+component CardMenu inherits Rectangle {
+    callback play-next();
+    property <length> at-x;
+    property <length> at-y;
+    public function show-at(x: length, y: length) {
+        root.at-x = x;
+        root.at-y = y;
+        popup.show();
+    }
+    width: 0px;
+    height: 0px;
+    popup := PopupWindow {
+        x: root.at-x;
+        y: root.at-y;
+        width: 196px;
+        height: 56px;
+        Rectangle {
+            background: Palette.glass-solid;
+            border-radius: 18px;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000080;
+            VerticalLayout {
+                padding: 8px;
+                MenuItem {
+                    glyph: Glyphs.play-next;
+                    label: "Play next";
+                    activated => { root.play-next(); }
+                }
+            }
+        }
+    }
+}
+
 component QuickCard inherits Rectangle {
     in property <Song> song;
     out property <bool> hovering: ta.has-hover;
     callback clicked();
+    callback play-next();
     height: 56px;
     // Pressing stretches the whole element sideways about its centre (the height never changes)
     // and it springs back to the centre.
@@ -256,8 +292,16 @@ component QuickCard inherits Rectangle {
         ring-radius: root.border-radius;
         activated => { root.clicked(); }
     }
+    menu := CardMenu {
+        play-next => { root.play-next(); }
+    }
     ta := TouchArea {
         clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                menu.show-at(self.mouse-x, self.mouse-y);
+            }
+        }
     }
 }
 
@@ -266,6 +310,7 @@ component ShelfCard inherits Rectangle {
     out property <bool> focused: card-focus.focused;
     out property <bool> hovering: ta.has-hover;
     callback clicked();
+    callback play-next();
     // The shelf sets the width so a row of cards fills the page; the cover stays square.
     width: 156px;
     height: self.width + 64px;
@@ -297,8 +342,16 @@ component ShelfCard inherits Rectangle {
         ring-radius: 12px;
         activated => { root.clicked(); }
     }
+    menu := CardMenu {
+        play-next => { root.play-next(); }
+    }
     ta := TouchArea {
         clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                menu.show-at(self.mouse-x, self.mouse-y);
+            }
+        }
     }
 }
 
@@ -306,6 +359,7 @@ component Shelf inherits VerticalLayout {
     in property <string> heading;
     in property <[Song]> songs;
     callback picked(int);
+    callback play-next(int);
     // Asks the page to scroll so a focused card (its top on screen, and its height) is in view.
     callback reveal(length, length);
     // The pointer rests on a card: the page can look its stream up before it is pressed.
@@ -358,6 +412,7 @@ component Shelf inherits VerticalLayout {
             width: strip.card-w;
             song: song;
             clicked => { root.picked(i); }
+            play-next => { root.play-next(i); }
             changed hovering => {
                 if (self.hovering) { root.warm(i); }
             }
@@ -378,6 +433,7 @@ component PickCard inherits Rectangle {
     in property <string> why;
     in property <bool> playing;
     callback clicked();
+    callback play-next();
     height: 148px;
     // Pressing stretches the whole element sideways about its centre (the height never changes)
     // and it springs back to the centre.
@@ -446,8 +502,16 @@ component PickCard inherits Rectangle {
         ring-radius: root.border-radius;
         activated => { root.clicked(); }
     }
+    menu := CardMenu {
+        play-next => { root.play-next(); }
+    }
     ta := TouchArea {
         clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                menu.show-at(self.mouse-x, self.mouse-y);
+            }
+        }
     }
 }
 
@@ -1459,6 +1523,7 @@ export component AppWindow inherits Window {
                     why: root.pick-why;
                     playing: root.playing && root.now-title == root.pick.title;
                     clicked => { root.play-pick(); }
+                    play-next => { root.queue-next(0, 0); }
                     changed hovering => { if (self.hovering) { root.warm-song(0, 0); } }
                 }
                 GridLayout {
@@ -1468,6 +1533,7 @@ export component AppWindow inherits Window {
                         col: mod(i, 2);
                         song: song;
                         clicked => { root.play-recent(i); }
+                        play-next => { root.queue-next(2, i); }
                         changed hovering => { if (self.hovering) { root.warm-song(2, i); } }
                     }
                 }
@@ -1475,6 +1541,7 @@ export component AppWindow inherits Window {
                     heading: "More like today's pick";
                     songs: root.more;
                     picked(i) => { root.play-more(i); }
+                    play-next(i) => { root.queue-next(1, i); }
                     warm(i) => { root.warm-song(1, i); }
                     reveal(y, h) => { home-scroll.content-y = root.scrolled-y(home-scroll.content-y, y, h, home-scroll.absolute-position.y, home-scroll.height); }
                 }
@@ -1482,6 +1549,7 @@ export component AppWindow inherits Window {
                     heading: "Recently played";
                     songs: root.recent;
                     picked(i) => { root.play-recent(i); }
+                    play-next(i) => { root.queue-next(2, i); }
                     warm(i) => { root.warm-song(2, i); }
                     reveal(y, h) => { home-scroll.content-y = root.scrolled-y(home-scroll.content-y, y, h, home-scroll.absolute-position.y, home-scroll.height); }
                 }
@@ -1489,6 +1557,7 @@ export component AppWindow inherits Window {
                     heading: "Liked songs";
                     songs: root.liked;
                     picked(i) => { root.play-liked(i); }
+                    play-next(i) => { root.queue-next(3, i); }
                     warm(i) => { root.warm-song(3, i); }
                     reveal(y, h) => { home-scroll.content-y = root.scrolled-y(home-scroll.content-y, y, h, home-scroll.absolute-position.y, home-scroll.height); }
                 }
