@@ -213,6 +213,41 @@ component RoundButton inherits Rectangle {
     }
 }
 
+// One entry of a right-click menu.
+component PopupItem inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    callback activated();
+    height: 40px;
+    border-radius: 12px;
+    background: mta.pressed ? Palette.state-layer : (mta.has-hover ? Palette.glass-hover : #00000000);
+    animate background { duration: 100ms; }
+    mta := TouchArea {
+        clicked => { root.activated(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                glyph: root.glyph;
+                size: 20px;
+                fill: Palette.ink-soft;
+            }
+        }
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            font-size: 14px;
+            font-weight: 600;
+            color: Palette.on-surface;
+        }
+    }
+}
+
 // The right-click menu of a home card: one entry, Play next. Put it anywhere inside the card and
 // call show-at with the pointer's position in the card.
 component CardMenu inherits Rectangle {
@@ -869,41 +904,6 @@ component SleepOption inherits Rectangle {
         color: root.selected ? Palette.on-accent : Palette.on-surface;
         horizontal-alignment: center;
         vertical-alignment: center;
-    }
-}
-
-// One entry of a right-click menu.
-component PopupItem inherits Rectangle {
-    in property <string> glyph;
-    in property <string> label;
-    callback activated();
-    height: 40px;
-    border-radius: 12px;
-    background: mta.pressed ? Palette.state-layer : (mta.has-hover ? Palette.glass-hover : #00000000);
-    animate background { duration: 100ms; }
-    mta := TouchArea {
-        clicked => { root.activated(); }
-    }
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 12px;
-        alignment: start;
-        VerticalLayout {
-            alignment: center;
-            Icon {
-                glyph: root.glyph;
-                size: 20px;
-                fill: Palette.ink-soft;
-            }
-        }
-        Text {
-            text: root.label;
-            vertical-alignment: center;
-            font-size: 14px;
-            font-weight: 600;
-            color: Palette.on-surface;
-        }
     }
 }
 
