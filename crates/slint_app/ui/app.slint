@@ -238,7 +238,7 @@ component CardMenu inherits Rectangle {
             drop-shadow-color: #00000080;
             VerticalLayout {
                 padding: 8px;
-                MenuItem {
+                PopupItem {
                     glyph: Glyphs.play-next;
                     label: "Play next";
                     activated => { root.play-next(); }
@@ -873,7 +873,7 @@ component SleepOption inherits Rectangle {
 }
 
 // One entry of a right-click menu.
-component MenuItem inherits Rectangle {
+component PopupItem inherits Rectangle {
     in property <string> glyph;
     in property <string> label;
     callback activated();
@@ -993,17 +993,17 @@ component TrackRow inherits Rectangle {
             drop-shadow-color: #00000080;
             VerticalLayout {
                 padding: 8px;
-                if root.can-queue : MenuItem {
+                if root.can-queue : PopupItem {
                     glyph: Glyphs.play-next;
                     label: "Play next";
                     activated => { root.queue-next(); }
                 }
-                if root.can-move-up : MenuItem {
+                if root.can-move-up : PopupItem {
                     glyph: Glyphs.up;
                     label: "Move up";
                     activated => { root.move-up(); }
                 }
-                if root.can-move-down : MenuItem {
+                if root.can-move-down : PopupItem {
                     glyph: Glyphs.down;
                     label: "Move down";
                     activated => { root.move-down(); }
