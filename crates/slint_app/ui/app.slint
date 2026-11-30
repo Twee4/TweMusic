@@ -254,9 +254,9 @@ component CardMenu inherits Rectangle {
     callback play-next();
     property <length> at-x;
     property <length> at-y;
-    public function show-at(x: length, y: length) {
-        root.at-x = x;
-        root.at-y = y;
+    public function show-at(pointer-x: length, pointer-y: length) {
+        root.at-x = pointer-x;
+        root.at-y = pointer-y;
         popup.show();
     }
     width: 0px;
