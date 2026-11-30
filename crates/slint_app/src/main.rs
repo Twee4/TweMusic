@@ -230,6 +230,7 @@ struct ListKey {
     playlist_names: u64,
     up_next: u64,
     lyrics: (Option<u64>, usize, bool),
+    searches: u64,
 }
 
 /// Copies the engine's state into the window. Cheap values are set every time; the song lists
@@ -250,6 +251,9 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         selected_playlist: engine.selected_playlist,
         up_next: fingerprint(&engine.up_next_tracks()),
         lyrics: (engine.lyrics_for.map(|id| id.0), engine.lyrics.as_ref().map_or(0, |found| found.lines.len()), engine.lyrics_loading),
+        searches: engine.library.searches.iter().fold(0u64, |acc, query| {
+            query.bytes().fold(acc.wrapping_mul(31).wrapping_add(7), |acc, byte| acc.wrapping_mul(31).wrapping_add(u64::from(byte)))
+        }),
         playlist_names: engine.library.playlists.iter().fold(0u64, |acc, playlist| {
             acc.wrapping_mul(31).wrapping_add(playlist.name.len() as u64).wrapping_add(playlist.tracks.len() as u64 * 7)
         }),
@@ -260,6 +264,9 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         window.set_recent(songs_of(&history, art));
         window.set_quick(songs_of(&history[..history.len().min(8)], art));
         window.set_liked(songs_of(&engine.liked_tracks(), art));
+        window.set_recent_searches(ModelRc::new(VecModel::from(
+            engine.library.searches.iter().map(|query| SharedString::from(query.as_str())).collect::<Vec<_>>(),
+        )));
         window.set_results(entries_of(&engine.state.remote_results, art, |track| engine.is_liked(track)));
         window.set_playlists(ModelRc::new(VecModel::from(
             engine
@@ -482,6 +489,14 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let engine = Rc::clone(&engine);
+        window.on_remove_recent(move |index| engine.borrow_mut().remove_search(index.max(0) as usize));
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_clear_recents(move || engine.borrow_mut().clear_searches());
+    }
+    {
+        let engine = Rc::clone(&engine);
         window.on_toggle_mute(move || engine.borrow_mut().toggle_mute());
     }
     {
@@ -502,6 +517,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut engine = engine.borrow_mut();
             let index = index.max(0) as usize;
             let track = match kind {
+                0 => engine.pick.as_ref().map(|pick| pick.track.clone()),
+                1 => engine.pick.as_ref().and_then(|pick| pick.more.get(index).cloned()),
+                2 => engine.history_tracks().get(index).cloned(),
+                3 => engine.liked_tracks().get(index).cloned(),
                 4 => engine.state.remote_results.get(index).cloned(),
                 5 => engine.up_next_tracks().get(index).cloned(),
                 6 => engine.playlist_tracks().get(index).cloned(),

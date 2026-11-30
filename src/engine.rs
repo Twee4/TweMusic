@@ -792,12 +792,26 @@ impl Engine {
         self.play_from(results, index);
     }
 
+    pub fn remove_search(&mut self, index: usize) {
+        if index < self.library.searches.len() {
+            self.library.searches.remove(index);
+            self.save_library();
+        }
+    }
+
+    pub fn clear_searches(&mut self) {
+        self.library.searches.clear();
+        self.save_library();
+    }
+
     pub fn start_search(&mut self, query: &str) {
         let query = query.trim().to_owned();
         if query.is_empty() || self.searching {
             return;
         }
         self.state.search_query = query.clone();
+        self.library.add_search(&query);
+        self.save_library();
         let (tx, rx) = mpsc::channel();
         self.search_rx = Some(rx);
         self.searching = true;
