@@ -18,7 +18,7 @@ use std::{
 };
 
 use slint::{
-    CloseRequestResponse, Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel,
+    CloseRequestResponse, Color, ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel,
 };
 use twe_music::{
     engine::{self, Action, Engine},
@@ -473,7 +473,22 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let engine = Rc::clone(&engine);
-        window.on_move_up_next(move |from, to| engine.borrow_mut().move_up_next(from.max(0) as usize, to.max(0) as usize));
+        let weak = window.as_weak();
+        window.on_move_up_next(move |from, to| {
+            let (from, to) = (from.max(0) as usize, to.max(0) as usize);
+            engine.borrow_mut().move_up_next(from, to);
+            // Reorder the list on screen right away instead of waiting for the next refresh, so
+            // the rows settle without a flicker.
+            if let Some(window) = weak.upgrade() {
+                let rows = window.get_up_next_rows();
+                if let Some(model) = rows.as_any().downcast_ref::<VecModel<Entry>>() {
+                    if from < model.row_count() && to < model.row_count() && from != to {
+                        let row = model.remove(from);
+                        model.insert(to, row);
+                    }
+                }
+            }
+        });
     }
     {
         let engine = Rc::clone(&engine);
