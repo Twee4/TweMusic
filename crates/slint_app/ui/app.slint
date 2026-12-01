@@ -881,6 +881,12 @@ component TrackRow inherits Rectangle {
     callback drag-changed(bool, int);
     // Set by the list: -1, 0 or 1 slots this row steps aside while another row is dragged past it.
     in property <int> shift;
+    // The list's scroll position and where it sits in the window, so a drag can scroll it.
+    in property <length> scroll-y;
+    in property <length> view-top;
+    in property <length> view-bottom;
+    // Asks the list to scroll while a row is held near its top or bottom edge (negative: up).
+    callback autoscroll(length);
     in property <bool> list-dragging;
     callback move-up();
     callback move-down();
@@ -917,6 +923,14 @@ component TrackRow inherits Rectangle {
     property <bool> suppress-click;
     property <length> press-y;
     property <length> drag-dy;
+    property <length> pointer-win-y;
+    property <length> press-win-y;
+    property <length> press-scroll;
+    // The dragged row follows the pointer, whatever the list has scrolled by meanwhile.
+    function update-dy() {
+        root.drag-dy = (root.pointer-win-y - root.press-win-y) - (root.scroll-y - root.press-scroll);
+    }
+    changed scroll-y => { if (root.dragging) { root.update-dy(); } }
     property <bool> settling;
     property <int> settle-places;
     settle-timer := Timer {
@@ -965,18 +979,32 @@ component TrackRow inherits Rectangle {
         clicked => { if (!root.suppress-click) { root.clicked(); } }
         moved => {
             if (root.can-drag && self.pressed) {
-                if (abs(self.mouse-y - root.press-y) > 8px) { root.dragging = true; }
-                if (root.dragging) { root.drag-dy = self.mouse-y - root.press-y; }
+                root.pointer-win-y = self.absolute-position.y + self.mouse-y;
+                if (abs(root.pointer-win-y - root.press-win-y) > 8px) { root.dragging = true; }
+                if (root.dragging) {
+                    root.update-dy();
+                    if (root.pointer-win-y < root.view-top + 56px) {
+                        root.autoscroll(-min(14px, (root.view-top + 56px - root.pointer-win-y) / 56px * 14px));
+                    } else if (root.pointer-win-y > root.view-bottom - 56px) {
+                        root.autoscroll(min(14px, (root.pointer-win-y - (root.view-bottom - 56px)) / 56px * 14px));
+                    } else {
+                        root.autoscroll(0px);
+                    }
+                }
             }
         }
         pointer-event(event) => {
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                 root.suppress-click = false;
                 root.press-y = self.mouse-y;
+                root.press-win-y = self.absolute-position.y + self.mouse-y;
+                root.pointer-win-y = root.press-win-y;
+                root.press-scroll = root.scroll-y;
                 root.drag-dy = 0px;
             }
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up && root.dragging) {
                 // Let the lifted row glide into its slot first; the list is reordered when it arrives.
+                root.autoscroll(0px);
                 root.suppress-click = true;
                 root.settle-places = root.drop-places;
                 root.drag-dy = root.settle-places * (root.height + 2px);
@@ -1337,6 +1365,15 @@ export component AppWindow inherits Window {
     // The home cards' right-click menu: one menu for the whole window, placed from the pointer's
     // position in the window.
     property <int> drag-from: -1;
+    // How fast the Up next list scrolls (pixels per tick) while a row is dragged to its edge.
+    property <length> scroll-speed;
+    Timer {
+        interval: 16ms;
+        running: root.scroll-speed != 0px;
+        triggered => {
+            up-flick.viewport-y = max(-max(0px, up-flick.viewport-height - up-flick.height), min(0px, up-flick.viewport-y - root.scroll-speed));
+        }
+    }
     property <int> drag-target;
     property <int> card-menu-kind;
     property <int> card-menu-index;
@@ -1825,7 +1862,7 @@ export component AppWindow inherits Window {
                         y: 8px;
                         clicked => { root.up-next-open = false; }
                     }
-                    Flickable {
+                    up-flick := Flickable {
                         x: 8px;
                         y: 56px;
                         width: parent.width - 16px;
@@ -1842,11 +1879,15 @@ export component AppWindow inherits Window {
                                 entry: entry;
                                 can-drag: true;
                                 row-index: i;
+                                scroll-y: up-flick.viewport-y;
+                                view-top: up-flick.absolute-position.y;
+                                view-bottom: up-flick.absolute-position.y + up-flick.height;
+                                autoscroll(speed) => { root.scroll-speed = speed; }
                                 list-dragging: root.drag-from >= 0;
                                 shift: root.drag-from < 0 || i == root.drag-from ? 0 : (root.drag-from < root.drag-target && i > root.drag-from && i <= root.drag-target ? -1 : (root.drag-from > root.drag-target && i < root.drag-from && i >= root.drag-target ? 1 : 0));
                                 drag-changed(on, places) => {
                                     if (on) { root.drag-from = i; root.drag-target = i + places; }
-                                    else if (root.drag-from == i) { root.drag-from = -1; }
+                                    else if (root.drag-from == i) { root.drag-from = -1; root.scroll-speed = 0px; }
                                 }
                                 row-count: root.up-next-rows.length;
                                 dropped(places) => { root.move-up-next(i, max(0, min(i + places, root.up-next-rows.length - 1))); }
