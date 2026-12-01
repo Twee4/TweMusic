@@ -877,6 +877,11 @@ component TrackRow inherits Rectangle {
     in property <int> row-count;
     // Called with how many places the row was dragged (negative: up) when it is let go.
     callback dropped(int);
+    // Tells the list a drag started, moved to another slot (true, places) or ended (false, 0).
+    callback drag-changed(bool, int);
+    // Set by the list: -1, 0 or 1 slots this row steps aside while another row is dragged past it.
+    in property <int> shift;
+    in property <bool> list-dragging;
     callback move-up();
     callback move-down();
     callback clicked();
@@ -912,6 +917,47 @@ component TrackRow inherits Rectangle {
     property <bool> suppress-click;
     property <length> press-y;
     property <length> drag-dy;
+    property <bool> settling;
+    property <int> settle-places;
+    settle-timer := Timer {
+        interval: 200ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.settling = false;
+            if (root.settle-places == 0) {
+                root.finish-drop();
+            } else {
+                // Hold the picture until the list has really been reordered (see `changed entry`).
+                root.waiting = true;
+                wait-timer.running = true;
+                root.dropped(root.settle-places);
+            }
+        }
+    }
+    // Safety net in case the list never changes.
+    wait-timer := Timer {
+        interval: 700ms;
+        running: false;
+        triggered => { root.finish-drop(); }
+    }
+    property <bool> waiting;
+    function finish-drop() {
+        root.waiting = false;
+        wait-timer.running = false;
+        root.dragging = false;
+        root.drag-dy = 0px;
+    }
+    // A row that already shows its new entry must not also keep stepping aside.
+    property <bool> refreshed;
+    property <int> eff-shift: root.refreshed ? 0 : root.shift;
+    changed entry => {
+        if (root.list-dragging) { root.refreshed = true; }
+        if (root.waiting) { root.finish-drop(); }
+    }
+    changed list-dragging => { if (!root.list-dragging) { root.refreshed = false; } }
+    changed dragging => { root.drag-changed(root.dragging, root.drop-places); }
+    changed drop-places => { if (root.dragging) { root.drag-changed(true, root.drop-places); } }
     // How many places the row would move if let go now, kept inside the list.
     property <int> drop-places: max(-root.row-index, min(root.row-count - 1 - root.row-index, Math.round(root.drag-dy / (root.height + 2px))));
     property <int> menu-items: (root.can-queue ? 1 : 0) + (root.can-move-up ? 1 : 0) + (root.can-move-down ? 1 : 0);
@@ -930,10 +976,12 @@ component TrackRow inherits Rectangle {
                 root.drag-dy = 0px;
             }
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up && root.dragging) {
+                // Let the lifted row glide into its slot first; the list is reordered when it arrives.
                 root.suppress-click = true;
-                root.dragging = false;
-                root.dropped(root.drop-places);
-                root.drag-dy = 0px;
+                root.settle-places = root.drop-places;
+                root.drag-dy = root.settle-places * (root.height + 2px);
+                root.settling = true;
+                settle-timer.running = true;
             }
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down && root.menu-items > 0) {
                 root.menu-x = min(self.mouse-x, root.width - 196px);
@@ -981,11 +1029,12 @@ component TrackRow inherits Rectangle {
         border-radius: 14px;
         background: Palette.accent;
         opacity: 0.45;
-        animate y { duration: 160ms; easing: cubic-bezier(0.3, 1.3, 0.64, 1); }
+        animate y { duration: 220ms; easing: cubic-bezier(0.2, 0, 0, 1); }
     }
     // What the row shows; while dragging it follows the pointer and is lifted off the list.
     Rectangle {
-        y: root.drag-dy;
+        y: root.dragging ? root.drag-dy : root.eff-shift * (root.height + 2px);
+        animate y { duration: root.settling ? 200ms : (root.list-dragging && !root.dragging && !root.refreshed ? 220ms : 0ms); easing: cubic-bezier(0.2, 0, 0, 1); }
         width: parent.width;
         height: parent.height;
         border-radius: root.border-radius;
@@ -1287,6 +1336,8 @@ export component AppWindow inherits Window {
 
     // The home cards' right-click menu: one menu for the whole window, placed from the pointer's
     // position in the window.
+    property <int> drag-from: -1;
+    property <int> drag-target;
     property <int> card-menu-kind;
     property <int> card-menu-index;
     property <length> card-menu-x;
@@ -1791,6 +1842,12 @@ export component AppWindow inherits Window {
                                 entry: entry;
                                 can-drag: true;
                                 row-index: i;
+                                list-dragging: root.drag-from >= 0;
+                                shift: root.drag-from < 0 || i == root.drag-from ? 0 : (root.drag-from < root.drag-target && i > root.drag-from && i <= root.drag-target ? -1 : (root.drag-from > root.drag-target && i < root.drag-from && i >= root.drag-target ? 1 : 0));
+                                drag-changed(on, places) => {
+                                    if (on) { root.drag-from = i; root.drag-target = i + places; }
+                                    else if (root.drag-from == i) { root.drag-from = -1; }
+                                }
                                 row-count: root.up-next-rows.length;
                                 dropped(places) => { root.move-up-next(i, max(0, min(i + places, root.up-next-rows.length - 1))); }
                                 can-queue: true;
