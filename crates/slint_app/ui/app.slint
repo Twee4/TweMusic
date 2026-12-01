@@ -948,7 +948,14 @@ component TrackRow inherits Rectangle {
         root.dragging = false;
         root.drag-dy = 0px;
     }
-    changed entry => { if (root.waiting) { root.finish-drop(); } }
+    // A row that already shows its new entry must not also keep stepping aside.
+    property <bool> refreshed;
+    property <int> eff-shift: root.refreshed ? 0 : root.shift;
+    changed entry => {
+        if (root.list-dragging) { root.refreshed = true; }
+        if (root.waiting) { root.finish-drop(); }
+    }
+    changed list-dragging => { if (!root.list-dragging) { root.refreshed = false; } }
     changed dragging => { root.drag-changed(root.dragging, root.drop-places); }
     changed drop-places => { if (root.dragging) { root.drag-changed(true, root.drop-places); } }
     // How many places the row would move if let go now, kept inside the list.
@@ -1026,8 +1033,8 @@ component TrackRow inherits Rectangle {
     }
     // What the row shows; while dragging it follows the pointer and is lifted off the list.
     Rectangle {
-        y: root.dragging ? root.drag-dy : root.shift * (root.height + 2px);
-        animate y { duration: root.settling ? 200ms : (root.list-dragging && !root.dragging ? 220ms : 0ms); easing: cubic-bezier(0.2, 0, 0, 1); }
+        y: root.dragging ? root.drag-dy : root.eff-shift * (root.height + 2px);
+        animate y { duration: root.settling ? 200ms : (root.list-dragging && !root.dragging && !root.refreshed ? 220ms : 0ms); easing: cubic-bezier(0.2, 0, 0, 1); }
         width: parent.width;
         height: parent.height;
         border-radius: root.border-radius;
