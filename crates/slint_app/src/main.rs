@@ -483,8 +483,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 let rows = window.get_up_next_rows();
                 if let Some(model) = rows.as_any().downcast_ref::<VecModel<Entry>>() {
                     if from < model.row_count() && to < model.row_count() && from != to {
-                        let row = model.remove(from);
-                        model.insert(to, row);
+                        // Rewrite the rows in place: removing and inserting would destroy the
+                        // dragged row's on-screen item in the middle of its drop.
+                        let mut rows: Vec<Entry> = model.iter().collect();
+                        let row = rows.remove(from);
+                        rows.insert(to, row);
+                        for (index, row) in rows.into_iter().enumerate() {
+                            if index >= from.min(to) && index <= from.max(to) {
+                                model.set_row_data(index, row);
+                            }
+                        }
                     }
                 }
             }
