@@ -925,11 +925,30 @@ component TrackRow inherits Rectangle {
         triggered => {
             self.running = false;
             root.settling = false;
-            root.dragging = false;
-            root.dropped(root.settle-places);
-            root.drag-dy = 0px;
+            if (root.settle-places == 0) {
+                root.finish-drop();
+            } else {
+                // Hold the picture until the list has really been reordered (see `changed entry`).
+                root.waiting = true;
+                wait-timer.running = true;
+                root.dropped(root.settle-places);
+            }
         }
     }
+    // Safety net in case the list never changes.
+    wait-timer := Timer {
+        interval: 700ms;
+        running: false;
+        triggered => { root.finish-drop(); }
+    }
+    property <bool> waiting;
+    function finish-drop() {
+        root.waiting = false;
+        wait-timer.running = false;
+        root.dragging = false;
+        root.drag-dy = 0px;
+    }
+    changed entry => { if (root.waiting) { root.finish-drop(); } }
     changed dragging => { root.drag-changed(root.dragging, root.drop-places); }
     changed drop-places => { if (root.dragging) { root.drag-changed(true, root.drop-places); } }
     // How many places the row would move if let go now, kept inside the list.
