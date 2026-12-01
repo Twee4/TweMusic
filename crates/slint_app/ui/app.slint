@@ -917,6 +917,19 @@ component TrackRow inherits Rectangle {
     property <bool> suppress-click;
     property <length> press-y;
     property <length> drag-dy;
+    property <bool> settling;
+    property <int> settle-places;
+    settle-timer := Timer {
+        interval: 200ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.settling = false;
+            root.dragging = false;
+            root.dropped(root.settle-places);
+            root.drag-dy = 0px;
+        }
+    }
     changed dragging => { root.drag-changed(root.dragging, root.drop-places); }
     changed drop-places => { if (root.dragging) { root.drag-changed(true, root.drop-places); } }
     // How many places the row would move if let go now, kept inside the list.
@@ -937,10 +950,12 @@ component TrackRow inherits Rectangle {
                 root.drag-dy = 0px;
             }
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up && root.dragging) {
+                // Let the lifted row glide into its slot first; the list is reordered when it arrives.
                 root.suppress-click = true;
-                root.dragging = false;
-                root.dropped(root.drop-places);
-                root.drag-dy = 0px;
+                root.settle-places = root.drop-places;
+                root.drag-dy = root.settle-places * (root.height + 2px);
+                root.settling = true;
+                settle-timer.running = true;
             }
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down && root.menu-items > 0) {
                 root.menu-x = min(self.mouse-x, root.width - 196px);
@@ -993,7 +1008,7 @@ component TrackRow inherits Rectangle {
     // What the row shows; while dragging it follows the pointer and is lifted off the list.
     Rectangle {
         y: root.dragging ? root.drag-dy : root.shift * (root.height + 2px);
-        animate y { duration: root.list-dragging && !root.dragging ? 220ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+        animate y { duration: root.settling ? 200ms : (root.list-dragging && !root.dragging ? 220ms : 0ms); easing: cubic-bezier(0.2, 0, 0, 1); }
         width: parent.width;
         height: parent.height;
         border-radius: root.border-radius;
