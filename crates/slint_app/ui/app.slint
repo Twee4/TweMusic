@@ -1367,13 +1367,6 @@ export component AppWindow inherits Window {
     property <int> drag-from: -1;
     // How fast the Up next list scrolls (pixels per tick) while a row is dragged to its edge.
     property <length> scroll-speed;
-    Timer {
-        interval: 16ms;
-        running: root.scroll-speed != 0px;
-        triggered => {
-            up-flick.viewport-y = max(-max(0px, up-flick.viewport-height - up-flick.height), min(0px, up-flick.viewport-y - root.scroll-speed));
-        }
-    }
     property <int> drag-target;
     property <int> card-menu-kind;
     property <int> card-menu-index;
@@ -1870,6 +1863,14 @@ export component AppWindow inherits Window {
                         content-width: self.width;
                         // Dragging a row must not scroll the list; the mouse wheel still does.
                         interactive: false;
+                        // Scrolls the list while a dragged row is held at its top or bottom edge.
+                        Timer {
+                            interval: 16ms;
+                            running: root.scroll-speed != 0px;
+                            triggered => {
+                                up-flick.content-y = max(-max(0px, up-flick.content-height - up-flick.height), min(0px, up-flick.content-y - root.scroll-speed));
+                            }
+                        }
                         VerticalLayout {
                             width: parent.width;
                             alignment: start;
@@ -1879,7 +1880,7 @@ export component AppWindow inherits Window {
                                 entry: entry;
                                 can-drag: true;
                                 row-index: i;
-                                scroll-y: up-flick.viewport-y;
+                                scroll-y: up-flick.content-y;
                                 view-top: up-flick.absolute-position.y;
                                 view-bottom: up-flick.absolute-position.y + up-flick.height;
                                 autoscroll(speed) => { root.scroll-speed = speed; }
