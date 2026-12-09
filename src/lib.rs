@@ -3,6 +3,7 @@ pub mod engine;
 pub mod dynamic_color;
 pub mod import;
 pub mod library;
+pub mod local;
 pub mod lyrics;
 pub mod lyrics_net;
 pub mod media;
