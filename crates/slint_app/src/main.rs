@@ -231,6 +231,7 @@ struct ListKey {
     up_next: u64,
     lyrics: (Option<u64>, usize, bool),
     searches: u64,
+    local: u64,
 }
 
 /// Copies the engine's state into the window. Cheap values are set every time; the song lists
@@ -251,6 +252,10 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         selected_playlist: engine.selected_playlist,
         up_next: fingerprint(&engine.up_next_tracks()),
         lyrics: (engine.lyrics_for.map(|id| id.0), engine.lyrics.as_ref().map_or(0, |found| found.lines.len()), engine.lyrics_loading),
+        local: engine.local.songs.iter().fold(
+            (u64::from(engine.local_tab) << 32) ^ engine.local_group.map_or(0, |group| group as u64 + 1) ^ u64::from(engine.local_importing()),
+            |acc, song| song.file.bytes().chain(song.title.bytes()).chain(song.artist.bytes()).fold(acc.wrapping_mul(31).wrapping_add(11), |acc, byte| acc.wrapping_mul(31).wrapping_add(u64::from(byte))),
+        ),
         searches: engine.library.searches.iter().fold(0u64, |acc, query| {
             query.bytes().fold(acc.wrapping_mul(31).wrapping_add(7), |acc, byte| acc.wrapping_mul(31).wrapping_add(u64::from(byte)))
         }),
@@ -279,6 +284,19 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         window.set_selected_playlist(engine.selected_playlist as i32);
         window.set_playlist_title(engine.library.playlists.get(engine.selected_playlist).map_or("", |playlist| playlist.name.as_str()).into());
         window.set_library_rows(entries_of(&engine.playlist_tracks(), art, |_| false));
+        window.set_local_rows(entries_of(&engine.local_tracks(), art, |_| false));
+        window.set_local_groups(ModelRc::new(VecModel::from(
+            engine.local_groups().iter().map(|(name, count)| SharedString::from(format!("{name} ({count})"))).collect::<Vec<_>>(),
+        )));
+        window.set_local_busy(engine.local_importing());
+        window.set_local_summary(
+            format!(
+                "{} songs, kept in {}",
+                engine.local.songs.len(),
+                engine.local_dir.display()
+            )
+            .into(),
+        );
         window.set_lyric_lines(ModelRc::new(VecModel::from(
             engine.lyrics.as_ref().map(|found| found.lines.iter().map(|line| SharedString::from(line.text.as_str())).collect::<Vec<_>>()).unwrap_or_default(),
         )));
@@ -536,6 +554,32 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let engine = Rc::clone(&engine);
+        window.on_set_local_view(move |tab, group| {
+            engine.borrow_mut().set_local_view(tab.clamp(0, 2) as u8, usize::try_from(group).ok());
+        });
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_play_local(move |index| engine.borrow_mut().play_local_list(index.max(0) as usize));
+    }
+    // The file chooser blocks, so it runs on its own thread and hands the choice back here.
+    let (picked_tx, picked_rx) = std::sync::mpsc::channel::<Vec<std::path::PathBuf>>();
+    window.on_import_local(move |folder| {
+        let tx = picked_tx.clone();
+        std::thread::spawn(move || {
+            let dialog = rfd::FileDialog::new().set_title(if folder { "Choose music folders" } else { "Choose music files" });
+            let chosen = if folder {
+                dialog.pick_folders()
+            } else {
+                dialog.add_filter("Music", twe_music::local::EXTENSIONS).pick_files()
+            };
+            if let Some(paths) = chosen {
+                let _ = tx.send(paths);
+            }
+        });
+    });
+    {
+        let engine = Rc::clone(&engine);
         window.on_queue_next(move |kind, index| {
             let mut engine = engine.borrow_mut();
             let index = index.max(0) as usize;
@@ -547,6 +591,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 4 => engine.state.remote_results.get(index).cloned(),
                 5 => engine.up_next_tracks().get(index).cloned(),
                 6 => engine.playlist_tracks().get(index).cloned(),
+                7 => engine.local_tracks().get(index).cloned(),
                 _ => None,
             };
             if let Some(track) = track.filter(|track| track.video_id.is_some()) {
@@ -567,6 +612,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 4 => engine.state.remote_results.get(index).cloned(),
                 5 => engine.up_next_tracks().get(index).cloned(),
                 6 => engine.playlist_tracks().get(index).cloned(),
+                7 => engine.local_tracks().get(index).cloned(),
                 _ => None,
             };
             if let Some(track) = track {
@@ -651,6 +697,9 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut engine = engine.borrow_mut();
             engine.ensure_pick();
             engine.poll();
+            while let Ok(paths) = picked_rx.try_recv() {
+                engine.start_local_import(paths);
+            }
             engine.tick();
             for action in engine.take_actions() {
                 match action {

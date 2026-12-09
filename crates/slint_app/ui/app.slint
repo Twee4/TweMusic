@@ -1292,6 +1292,18 @@ export component AppWindow inherits Window {
     callback play-result(int);
     callback like-result(int);
 
+    // Local music (screen 5)
+    in property <[Entry]> local-rows;
+    in property <[string]> local-groups;
+    in property <string> local-summary;
+    in property <bool> local-busy;
+    in-out property <int> local-tab: 0;
+    in-out property <int> local-group: -1;
+    callback set-local-view(int, int);
+    callback play-local(int);
+    // true: choose a folder, false: choose files.
+    callback import-local(bool);
+
     // Library
     in property <[string]> playlists;
     in-out property <int> selected-playlist: 0;
@@ -1482,7 +1494,7 @@ export component AppWindow inherits Window {
             RailItem {
                 glyph: "M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5c0 1.38-1.12 2.5-2.5 2.5S10 13.88 10 12.5s1.12-2.5 2.5-2.5c.57 0 1.08.19 1.5.51V5h4v2zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6z";
                 label: "Library";
-                selected: root.screen == 1;
+                selected: root.screen == 1 || root.screen == 5;
                 clicked => { root.screen = 1; }
             }
             RailItem {
@@ -1995,6 +2007,13 @@ export component AppWindow inherits Window {
                     color: Palette.on-surface-variant;
                 }
                 HorizontalLayout {
+                    alignment: start;
+                    TextButton {
+                        text: "Local music";
+                        clicked => { root.screen = 5; }
+                    }
+                }
+                HorizontalLayout {
                     spacing: 8px;
                     Field {
                         horizontal-stretch: 1;
@@ -2082,6 +2101,111 @@ export component AppWindow inherits Window {
                 }
             }
         }
+        }
+
+        // Local music
+        if root.screen == 5 : Rectangle {
+            vertical-stretch: 1;
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-width: root.column-width;
+                VerticalLayout {
+                    width: root.column-width;
+                    alignment: start;
+                    spacing: 14px;
+                    padding-bottom: 16px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            TextButton {
+                                text: "Library";
+                                filled: false;
+                                clicked => { root.screen = 1; }
+                            }
+                        }
+                        Text {
+                            text: "Local music";
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            font-size: 32px;
+                            font-weight: 700;
+                            color: Palette.on-surface;
+                        }
+                    }
+                    Text {
+                        text: root.local-summary;
+                        wrap: word-wrap;
+                        font-size: 14px;
+                        color: Palette.on-surface-variant;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        TextButton {
+                            text: root.local-busy ? "Importing…" : "Import files";
+                            enabled: !root.local-busy;
+                            clicked => { root.import-local(false); }
+                        }
+                        TextButton {
+                            text: "Import folder";
+                            enabled: !root.local-busy;
+                            clicked => { root.import-local(true); }
+                        }
+                        TextButton {
+                            text: "Play all";
+                            filled: false;
+                            enabled: root.local-rows.length > 0;
+                            clicked => { root.play-local(0); }
+                        }
+                    }
+                    Flickable {
+                        height: 40px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Chip {
+                                label: "All songs";
+                                selected: root.local-tab == 0;
+                                clicked => { root.local-tab = 0; root.local-group = -1; root.set-local-view(0, -1); }
+                            }
+                            Chip {
+                                label: "Albums";
+                                selected: root.local-tab == 1;
+                                clicked => { root.local-tab = 1; root.local-group = -1; root.set-local-view(1, -1); }
+                            }
+                            Chip {
+                                label: "Artists";
+                                selected: root.local-tab == 2;
+                                clicked => { root.local-tab = 2; root.local-group = -1; root.set-local-view(2, -1); }
+                            }
+                        }
+                    }
+                    if root.local-tab > 0 : Flickable {
+                        height: 40px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for name[i] in root.local-groups : Chip {
+                                label: name;
+                                selected: root.local-group == i;
+                                clicked => { root.local-group = i; root.set-local-view(root.local-tab, i); }
+                            }
+                        }
+                    }
+                    if root.local-rows.length == 0 : Text {
+                        text: root.local-tab == 0 ? "No songs yet. Import music files or a folder; they are moved into one music folder." : (root.local-groups.length == 0 ? "Nothing to group yet." : "Choose one above to see its songs.");
+                        wrap: word-wrap;
+                        font-size: 14px;
+                        color: Palette.on-surface-variant;
+                    }
+                    for entry[i] in root.local-rows : TrackRow {
+                        entry: entry;
+                        can-queue: true;
+                        queue-next => { root.queue-next(7, i); }
+                        clicked => { root.play-local(i); }
+                    }
+                }
+            }
         }
 
         // Settings

@@ -106,6 +106,16 @@ pub fn collect_audio(paths: &[PathBuf]) -> Vec<PathBuf> {
     found
 }
 
+fn group_name(song: &LocalSong, by_artist: bool) -> String {
+    if by_artist {
+        song.artist.clone()
+    } else {
+        song.album
+            .clone()
+            .unwrap_or_else(|| "Unknown album".to_owned())
+    }
+}
+
 fn clean(value: Option<Cow<'_, str>>) -> Option<String> {
     value
         .map(|text| text.trim().to_owned())
@@ -343,6 +353,42 @@ impl LocalLibrary {
         }
     }
 
+    /// Albums (or artists) with how many songs each has, sorted by name.
+    pub fn groups(&self, by_artist: bool) -> Vec<(String, usize)> {
+        let mut groups: Vec<(String, usize)> = Vec::new();
+        for song in &self.songs {
+            let name = group_name(song, by_artist);
+            match groups.iter_mut().find(|(existing, _)| *existing == name) {
+                Some((_, count)) => *count += 1,
+                None => groups.push((name, 1)),
+            }
+        }
+        groups.sort_by_key(|(name, _)| name.to_lowercase());
+        groups
+    }
+
+    /// What the Local page lists: tab 0 every song by title, tab 1 or 2 the songs of one album
+    /// or artist (`group` indexes `groups`).
+    pub fn view(&self, tab: u8, group: Option<usize>) -> Vec<&LocalSong> {
+        let mut songs: Vec<&LocalSong> = match (tab, group) {
+            (1 | 2, Some(group)) => {
+                let by_artist = tab == 2;
+                match self.groups(by_artist).get(group) {
+                    Some((name, _)) => self
+                        .songs
+                        .iter()
+                        .filter(|song| group_name(song, by_artist) == *name)
+                        .collect(),
+                    None => Vec::new(),
+                }
+            }
+            (1 | 2, None) => Vec::new(),
+            _ => self.songs.iter().collect(),
+        };
+        songs.sort_by_key(|song| song.title.to_lowercase());
+        songs
+    }
+
     /// The songs of one category, in the order they were added.
     pub fn category_songs(&self, index: usize) -> Vec<&LocalSong> {
         self.categories
@@ -377,7 +423,7 @@ impl LocalSong {
             artist: self.artist.clone(),
             album: self.album.clone(),
             duration: Duration::from_secs(self.duration_secs),
-            video_id: None,
+            video_id: Some(format!("{}{}", crate::models::LOCAL_PREFIX, self.file)),
             thumbnail_url: None,
         }
     }
@@ -489,6 +535,50 @@ mod tests {
             "without a folder the file stays"
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn groups_and_views() {
+        let song = |file: &str, title: &str, artist: &str, album: Option<&str>| LocalSong {
+            file: file.into(),
+            title: title.into(),
+            artist: artist.into(),
+            album: album.map(str::to_owned),
+            duration_secs: 1,
+        };
+        let library = LocalLibrary {
+            songs: vec![
+                song("b.mp3", "Beta", "Y", Some("Two")),
+                song("a.mp3", "alpha", "X", Some("One")),
+                song("c.mp3", "Gamma", "X", None),
+            ],
+            categories: Vec::new(),
+        };
+        let titles = |tab, group| {
+            library
+                .view(tab, group)
+                .iter()
+                .map(|song| song.title.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(titles(0, None), ["alpha", "Beta", "Gamma"]);
+        assert_eq!(
+            library.groups(true),
+            [("X".to_owned(), 2), ("Y".to_owned(), 1)]
+        );
+        assert_eq!(
+            library
+                .groups(false)
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["One", "Two", "Unknown album"]
+        );
+        assert_eq!(titles(2, Some(0)), ["alpha", "Gamma"]);
+        assert_eq!(titles(1, Some(2)), ["Gamma"]);
+        assert!(titles(1, None).is_empty());
+        assert!(library.songs[0].to_track().is_local());
+        assert_eq!(library.songs[0].to_track().local_file(), Some("b.mp3"));
     }
 
     #[test]

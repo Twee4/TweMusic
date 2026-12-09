@@ -7,6 +7,8 @@ license = "MIT"
 
 [dependencies]
 slint = "1"
+# The desktop's own file chooser (through the XDG portal, so it works with GTK and Qt desktops).
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 twe_music = { path = "../.." }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
