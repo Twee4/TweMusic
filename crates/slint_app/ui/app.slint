@@ -1584,10 +1584,13 @@ export component AppWindow inherits Window {
         if root.screen == 0 : Rectangle {
             vertical-stretch: 1;
             home-scroll := Flickable {
-                width: parent.width;
+                // A little room on both sides, so a pressed button or row can swell without being cut off.
+                x: -10px;
+                width: parent.width + 20px;
                 height: parent.height;
-            content-width: root.column-width;
+                content-width: root.column-width + 20px;
             VerticalLayout {
+                x: 10px;
                 width: root.column-width;
                 alignment: start;
                 spacing: 20px;
@@ -1957,10 +1960,13 @@ export component AppWindow inherits Window {
             Rectangle {
                 vertical-stretch: 1;
                 Flickable {
-                    width: parent.width;
+                    // A little room on both sides, so a pressed button or row can swell without being cut off.
+                    x: -10px;
+                    width: parent.width + 20px;
                     height: parent.height;
-                content-width: root.column-width;
+                    content-width: root.column-width + 20px;
                 VerticalLayout {
+                    x: 10px;
                     width: root.column-width;
                 alignment: start;
                     spacing: 2px;
@@ -1988,10 +1994,13 @@ export component AppWindow inherits Window {
         if root.screen == 1 : Rectangle {
             vertical-stretch: 1;
             Flickable {
-                width: parent.width;
+                // A little room on both sides, so a pressed button or row can swell without being cut off.
+                x: -10px;
+                width: parent.width + 20px;
                 height: parent.height;
-            content-width: root.column-width;
+                content-width: root.column-width + 20px;
             VerticalLayout {
+                x: 10px;
                 width: root.column-width;
                 alignment: start;
                 spacing: 14px;
@@ -2116,10 +2125,13 @@ export component AppWindow inherits Window {
         if root.screen == 5 : Rectangle {
             vertical-stretch: 1;
             Flickable {
-                width: parent.width;
+                // A little room on both sides, so a pressed button or row can swell without being cut off.
+                x: -10px;
+                width: parent.width + 20px;
                 height: parent.height;
-                content-width: root.column-width;
+                content-width: root.column-width + 20px;
                 VerticalLayout {
+                    x: 10px;
                     width: root.column-width;
                     alignment: start;
                     spacing: 14px;
@@ -2223,10 +2235,13 @@ export component AppWindow inherits Window {
         if root.screen == 2 : Rectangle {
             vertical-stretch: 1;
             Flickable {
-                width: parent.width;
+                // A little room on both sides, so a pressed button or row can swell without being cut off.
+                x: -10px;
+                width: parent.width + 20px;
                 height: parent.height;
-            content-width: root.column-width;
+                content-width: root.column-width + 20px;
             VerticalLayout {
+                x: 10px;
                 width: root.column-width;
                 alignment: start;
                 spacing: 12px;
