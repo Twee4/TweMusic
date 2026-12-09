@@ -73,7 +73,7 @@ mod tests {
     fn round_trip_and_bad_file() {
         let dir = std::env::temp_dir().join(format!("twe-music-settings-{}", std::process::id()));
         let path = dir.join("settings.json");
-        let settings = Settings { notifications: false, tray: true, dynamic_color: false, theme: "dark".into(), shuffle: true, ytdlp_browser: Some("firefox".to_owned()) };
+        let settings = Settings { notifications: false, tray: true, dynamic_color: false, theme: "dark".into(), shuffle: true, volume: 40, repeat: 1, ytdlp_browser: Some("firefox".to_owned()) };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
         fs::write(&path, "not json").unwrap();
