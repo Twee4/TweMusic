@@ -1996,21 +1996,22 @@ export component AppWindow inherits Window {
                 spacing: 14px;
                 padding-bottom: 16px;
                 HorizontalLayout {
-                    spacing: 16px;
-                    alignment: start;
-                    Text {
-                        text: "Library";
-                        vertical-alignment: center;
-                        font-size: 32px;
-                        font-weight: 700;
-                        color: Palette.on-surface;
-                    }
+                    spacing: 12px;
                     VerticalLayout {
                         alignment: center;
                         TextButton {
                             text: "Local music";
+                            filled: false;
                             clicked => { root.screen = 5; }
                         }
+                    }
+                    Text {
+                        text: "Library";
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        font-size: 32px;
+                        font-weight: 700;
+                        color: Palette.on-surface;
                     }
                 }
                 Text {
