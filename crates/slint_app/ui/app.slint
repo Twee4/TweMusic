@@ -604,6 +604,7 @@ component TextButton inherits Rectangle {
         Text {
             text: root.text;
             vertical-alignment: center;
+            horizontal-alignment: center;
             font-size: 14px;
             font-weight: 600;
             color: root.destructive ? #ffffff : (root.filled ? Palette.on-accent : Palette.on-surface);
@@ -2010,7 +2011,6 @@ export component AppWindow inherits Window {
                     Text {
                         text: "Library";
                         vertical-alignment: center;
-                        horizontal-alignment: center;
                         horizontal-stretch: 1;
                         font-size: 32px;
                         font-weight: 700;
@@ -2139,7 +2139,6 @@ export component AppWindow inherits Window {
                         Text {
                             text: "Local music";
                             vertical-alignment: center;
-                            horizontal-alignment: center;
                             horizontal-stretch: 1;
                             font-size: 32px;
                             font-weight: 700;
