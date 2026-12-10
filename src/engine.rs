@@ -19,6 +19,7 @@ use crate::{
     dynamic_color::{self, Transition},
     import,
     library::{self, Library, SavedTrack},
+    local::{self, ImportReport, LocalLibrary},
     media::Media,
     models::{Track, TrackId},
     mpv::{MpvError, MpvPlayer},
@@ -69,6 +70,14 @@ pub struct Engine {
     /// The playlist shown in the Library.
     pub selected_playlist: usize,
     import_rx: Option<Receiver<Result<(String, Vec<Track>), String>>>,
+    /// The songs imported from this computer, and the folder they were moved into.
+    pub local: LocalLibrary,
+    local_path: Option<PathBuf>,
+    pub local_dir: PathBuf,
+    local_rx: Option<Receiver<(LocalLibrary, ImportReport)>>,
+    /// What the Local page shows: the tab (0 all, 1 albums, 2 artists) and the chosen group.
+    pub local_tab: u8,
+    pub local_group: Option<usize>,
     mpv: Option<MpvPlayer>,
 
     /// Transient status for the player ("Loading…", "Paused").
@@ -171,6 +180,9 @@ impl Engine {
     pub fn new() -> Self {
         let library_path = library::default_path();
         let library = library_path.as_deref().map(Library::load_from).unwrap_or_else(Library::new);
+        let local_path = local::default_path();
+        let local_library = local_path.as_deref().map(LocalLibrary::load_from).unwrap_or_default();
+        let local_dir = local::default_dir().unwrap_or_else(|| PathBuf::from("Music/TweMusic"));
         let settings_path = settings::default_path();
         let settings = settings_path.as_deref().map(Settings::load_from).unwrap_or_default();
         let (media_tx, media_rx) = mpsc::channel();
@@ -186,6 +198,12 @@ impl Engine {
             settings_path,
             selected_playlist: 0,
             import_rx: None,
+            local: local_library,
+            local_path,
+            local_dir,
+            local_rx: None,
+            local_tab: 0,
+            local_group: None,
             mpv: None,
             message: None,
             position: None,
@@ -444,6 +462,10 @@ impl Engine {
 
     /// Resolves a track's stream on a worker thread; `poll` then hands it to mpv.
     pub fn play_remote(&mut self, track: &Track) {
+        if track.is_local() {
+            self.play_local(track);
+            return;
+        }
         let Some(video_id) = track.video_id.clone().filter(|id| ytmusic::youtube_music_url(id).is_some()) else {
             self.notify("Invalid video ID.");
             return;
@@ -485,8 +507,27 @@ impl Engine {
         self.message = Some(format!("Loading {}…", track.title));
     }
 
+    /// Plays a song from the music folder straight from its file: no look-up, so it starts at once.
+    fn play_local(&mut self, track: &Track) {
+        let path = track.local_file().and_then(|file| self.local.song(file)).and_then(|song| song.path_in(&self.local_dir));
+        let Some(path) = path.filter(|path| path.is_file()) else {
+            self.notify(format!("\"{}\" is no longer in the music folder.", track.title));
+            return;
+        };
+        self.played_session.insert(track.id);
+        self.stream_rx = None;
+        self.pending_track = None;
+        let result = self.ensure_player().and_then(|player| player.load_file(&path));
+        self.finish_start(track, result);
+    }
+
     fn start_stream(&mut self, track: &Track, stream: &Stream) {
         let result = self.ensure_player().and_then(|player| player.load_stream(stream));
+        self.finish_start(track, result);
+    }
+
+    /// What follows handing a song to mpv: on success it becomes the current song.
+    fn finish_start<E: std::fmt::Display>(&mut self, track: &Track, result: Result<(), E>) {
         crate::debug_log!("[timing] handed {} to mpv: {}", track.title, if result.is_ok() { "ok" } else { "failed" });
         match result {
             Ok(()) => {
@@ -524,7 +565,7 @@ impl Engine {
         if self.state.shuffle {
             return;
         }
-        let Some(video_id) = track.video_id.clone() else { return };
+        let Some(video_id) = track.video_id.clone().filter(|_| !track.is_local()) else { return };
         if self.related_for == Some(track.id) {
             return;
         }
@@ -772,6 +813,91 @@ impl Engine {
         }
     }
 
+    // ---- Local music ------------------------------------------------------------------
+
+    /// The songs the Local page shows now, as tracks.
+    pub fn local_tracks(&self) -> Vec<Track> {
+        self.local.view(self.local_tab, self.local_group).into_iter().map(|song| song.to_track()).collect()
+    }
+
+    /// The albums or artists listed on tabs 1 and 2, with their song counts.
+    pub fn local_groups(&self) -> Vec<(String, usize)> {
+        match self.local_tab {
+            1 => self.local.groups(false),
+            2 => self.local.groups(true),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn set_local_view(&mut self, tab: u8, group: Option<usize>) {
+        self.local_tab = tab.min(2);
+        self.local_group = group;
+    }
+
+    pub fn play_local_list(&mut self, index: usize) {
+        let tracks = self.local_tracks();
+        self.play_from(tracks, index);
+    }
+
+    pub fn local_importing(&self) -> bool {
+        self.local_rx.is_some()
+    }
+
+    /// Moves the chosen audio files (or the audio files in the chosen folders) into the music
+    /// folder, on a worker thread because moving between disks can take a while.
+    pub fn start_local_import(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        if self.local_rx.is_some() {
+            self.notify("An import is already running.");
+            return;
+        }
+        let mut library = self.local.clone();
+        let dir = self.local_dir.clone();
+        let (tx, rx) = mpsc::channel();
+        self.local_rx = Some(rx);
+        self.notify("Importing music…");
+        thread::spawn(move || {
+            let report = library.import(&dir, &paths);
+            let _ = tx.send((library, report));
+        });
+    }
+
+    fn poll_local_import(&mut self) {
+        let Some(rx) = &self.local_rx else { return };
+        let (library, report) = match rx.try_recv() {
+            Ok(done) => done,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.local_rx = None;
+                self.notify("Import stopped unexpectedly.");
+                return;
+            }
+        };
+        self.local_rx = None;
+        self.local = library;
+        self.save_local();
+        let mut text = match report.added {
+            0 => "No new songs were found.".to_owned(),
+            1 => "Imported 1 song.".to_owned(),
+            count => format!("Imported {count} songs."),
+        };
+        if !report.failed.is_empty() {
+            text.push_str(&format!(" {} could not be moved.", report.failed.len()));
+            crate::debug_log!("[local] not moved: {:?}", report.failed);
+        }
+        self.notify(text);
+    }
+
+    fn save_local(&mut self) {
+        if let Some(path) = &self.local_path {
+            if let Err(error) = self.local.save_to(path) {
+                self.notify(format!("Could not save the local library: {error}"));
+            }
+        }
+    }
+
     // ---- Settings ---------------------------------------------------------------------
 
     /// Changes a setting and saves the settings file.
@@ -855,6 +981,7 @@ impl Engine {
 
     /// Collects finished worker results (stream, related songs, search, pick). Cheap; call often.
     pub fn poll(&mut self) {
+        self.poll_local_import();
         self.poll_stream();
         self.poll_related();
         self.top_up_shuffle();

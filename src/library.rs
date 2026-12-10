@@ -29,6 +29,9 @@ pub struct SavedTrack {
 impl SavedTrack {
     /// Only tracks that came from YouTube (have a video ID) can be saved.
     pub fn from_track(track: &Track) -> Option<Self> {
+        if track.is_local() {
+            return None;
+        }
         Some(Self {
             video_id: track.video_id.clone()?,
             title: track.title.clone(),

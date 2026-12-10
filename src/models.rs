@@ -38,7 +38,25 @@ impl From<twe_innertube::models::TrackInfo> for Track {
     }
 }
 
+/// Local songs carry `local:<file name>` where YouTube songs carry their video ID, so the queue,
+/// Up next and skipping treat both the same; only playback and saving tell them apart.
+pub const LOCAL_PREFIX: &str = "local:";
+
 impl Track {
+    /// True for a song from the local music folder.
+    pub fn is_local(&self) -> bool {
+        self.video_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with(LOCAL_PREFIX))
+    }
+
+    /// The file name inside the music folder, for a local song.
+    pub fn local_file(&self) -> Option<&str> {
+        self.video_id
+            .as_deref()
+            .and_then(|id| id.strip_prefix(LOCAL_PREFIX))
+    }
+
     pub fn new(id: u64, title: &str, artist: &str, album: Option<&str>, seconds: u64) -> Self {
         Self {
             id: TrackId(id),
