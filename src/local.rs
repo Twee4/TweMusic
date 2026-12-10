@@ -324,6 +324,21 @@ impl LocalLibrary {
         }
     }
 
+    /// Which categories hold the song, in category order.
+    pub fn categories_of(&self, file: &str) -> Vec<bool> {
+        self.categories.iter().map(|category| category.files.iter().any(|name| name == file)).collect()
+    }
+
+    /// Puts the song in the category, or takes it out if it is already there.
+    pub fn toggle_in_category(&mut self, index: usize, file: &str) {
+        let inside = self.categories.get(index).is_some_and(|category| category.files.iter().any(|name| name == file));
+        if inside {
+            self.remove_from_category(index, file);
+        } else {
+            self.add_to_category(index, file);
+        }
+    }
+
     /// Deletes the category only; its songs stay in the library.
     pub fn delete_category(&mut self, index: usize) -> bool {
         if index < self.categories.len() {
@@ -368,8 +383,12 @@ impl LocalLibrary {
     }
 
     /// What the Local page lists: tab 0 every song by title, tab 1 or 2 the songs of one album
-    /// or artist (`group` indexes `groups`).
+    /// or artist (`group` indexes `groups`), tab 3 the songs of one category in the order they
+    /// were added.
     pub fn view(&self, tab: u8, group: Option<usize>) -> Vec<&LocalSong> {
+        if tab == 3 {
+            return group.map(|index| self.category_songs(index)).unwrap_or_default();
+        }
         let mut songs: Vec<&LocalSong> = match (tab, group) {
             (1 | 2, Some(group)) => {
                 let by_artist = tab == 2;
@@ -578,6 +597,16 @@ mod tests {
         assert_eq!(titles(1, Some(2)), ["Gamma"]);
         assert!(titles(1, None).is_empty());
         assert!(library.songs[0].to_track().is_local());
+        let mut library = library;
+        library.create_category("Mix");
+        library.toggle_in_category(0, "c.mp3");
+        library.toggle_in_category(0, "a.mp3");
+        assert_eq!(library.categories_of("c.mp3"), [true]);
+        assert_eq!(library.categories_of("b.mp3"), [false]);
+        assert_eq!(library.view(3, Some(0)).iter().map(|song| song.file.as_str()).collect::<Vec<_>>(), ["c.mp3", "a.mp3"]);
+        library.toggle_in_category(0, "c.mp3");
+        assert_eq!(library.view(3, Some(0)).len(), 1);
+        assert!(library.view(3, None).is_empty());
         assert_eq!(library.songs[0].to_track().local_file(), Some("b.mp3"));
     }
 

@@ -78,6 +78,8 @@ pub struct Engine {
     /// What the Local page shows: the tab (0 all, 1 albums, 2 artists) and the chosen group.
     pub local_tab: u8,
     pub local_group: Option<usize>,
+    /// The song (by file name) that the edit, category and remove dialogs are about.
+    pub local_target: Option<String>,
     mpv: Option<MpvPlayer>,
 
     /// Transient status for the player ("Loading…", "Paused").
@@ -204,6 +206,7 @@ impl Engine {
             local_rx: None,
             local_tab: 0,
             local_group: None,
+            local_target: None,
             mpv: None,
             message: None,
             position: None,
@@ -825,12 +828,90 @@ impl Engine {
         match self.local_tab {
             1 => self.local.groups(false),
             2 => self.local.groups(true),
+            3 => self.local.categories.iter().map(|category| (category.name.clone(), category.files.len())).collect(),
             _ => Vec::new(),
         }
     }
 
+    /// Which categories hold the song the dialogs are about.
+    pub fn local_target_flags(&self) -> Vec<bool> {
+        match &self.local_target {
+            Some(file) => self.local.categories_of(file),
+            None => vec![false; self.local.categories.len()],
+        }
+    }
+
+    /// Chooses the song (a row of the page's list) that the next dialog action is about.
+    pub fn set_local_target(&mut self, index: usize) {
+        let file = self.local.view(self.local_tab, self.local_group).get(index).map(|song| song.file.clone());
+        self.local_target = file;
+    }
+
+    pub fn edit_local(&mut self, title: &str, artist: &str) {
+        if let Some(file) = self.local_target.clone() {
+            self.local.edit(&file, title, artist);
+            self.save_local();
+        }
+    }
+
+    pub fn toggle_local_category(&mut self, category: usize) {
+        if let Some(file) = self.local_target.clone() {
+            self.local.toggle_in_category(category, &file);
+            self.save_local();
+        }
+    }
+
+    /// Takes the song out of the library; with `delete_file` the file is deleted from disk too.
+    pub fn remove_local(&mut self, delete_file: bool) {
+        let Some(file) = self.local_target.take() else { return };
+        let dir = self.local_dir.clone();
+        match self.local.remove_song(&file, delete_file.then_some(dir.as_path())) {
+            Ok(()) => {
+                self.save_local();
+                self.notify(if delete_file { "Song deleted." } else { "Removed from your library." });
+            }
+            Err(error) => self.notify(format!("Could not delete the file: {error}")),
+        }
+    }
+
+    /// Takes the song out of the category now shown, keeping it in the library.
+    pub fn remove_from_shown_category(&mut self) {
+        if let (Some(file), 3, Some(category)) = (self.local_target.clone(), self.local_tab, self.local_group) {
+            self.local.remove_from_category(category, &file);
+            self.save_local();
+        }
+    }
+
+    pub fn create_local_category(&mut self, name: &str) {
+        match self.local.create_category(name) {
+            Some(index) => {
+                self.local_tab = 3;
+                self.local_group = Some(index);
+                self.save_local();
+            }
+            None => self.notify("Type a name that is not used yet."),
+        }
+    }
+
+    pub fn rename_local_category(&mut self, name: &str) {
+        let Some(index) = self.local_group.filter(|_| self.local_tab == 3) else { return };
+        if self.local.rename_category(index, name) {
+            self.save_local();
+        } else {
+            self.notify("Type a name that is not used yet.");
+        }
+    }
+
+    pub fn delete_local_category(&mut self) {
+        let Some(index) = self.local_group.filter(|_| self.local_tab == 3) else { return };
+        if self.local.delete_category(index) {
+            self.local_group = None;
+            self.save_local();
+        }
+    }
+
     pub fn set_local_view(&mut self, tab: u8, group: Option<usize>) {
-        self.local_tab = tab.min(2);
+        self.local_tab = tab.min(3);
         self.local_group = group;
     }
 
