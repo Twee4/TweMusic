@@ -239,6 +239,14 @@ pub fn hue_from_image_bytes(bytes: &[u8]) -> Option<f32> {
 /// Downloads the artwork at `url` (YouTube image hosts only) and returns its dominant hue.
 /// Blocking; call from a worker thread.
 pub fn hue_from_url(url: &str) -> Option<f32> {
+    // A local song's cover is a file in the app's own covers folder.
+    if let Some(name) = url.strip_prefix(crate::local::COVER_PREFIX) {
+        let path = crate::local::cover_path(name)?;
+        if std::fs::metadata(&path).ok()?.len() as usize > MAX_ART_BYTES {
+            return None;
+        }
+        return hue_from_image_bytes(&std::fs::read(path).ok()?);
+    }
     if !crate::ytmusic::is_allowed_thumbnail_url(url) {
         return None;
     }

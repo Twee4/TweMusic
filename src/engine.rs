@@ -75,6 +75,9 @@ pub struct Engine {
     local_path: Option<PathBuf>,
     pub local_dir: PathBuf,
     local_rx: Option<Receiver<(LocalLibrary, ImportReport)>>,
+    /// Covers found for songs imported before covers existed (file name, cover name).
+    cover_rx: Option<Receiver<Vec<(String, String)>>>,
+    cover_scan_started: bool,
     /// What the Local page shows: the tab (0 all, 1 albums, 2 artists) and the chosen group.
     pub local_tab: u8,
     pub local_group: Option<usize>,
@@ -183,7 +186,8 @@ impl Engine {
         let library_path = library::default_path();
         let library = library_path.as_deref().map(Library::load_from).unwrap_or_else(Library::new);
         let local_path = local::default_path();
-        let local_library = local_path.as_deref().map(LocalLibrary::load_from).unwrap_or_default();
+        let mut local_library = local_path.as_deref().map(LocalLibrary::load_from).unwrap_or_default();
+        local_library.covers_dir = local::default_covers_dir();
         let local_dir = local::default_dir().unwrap_or_else(|| PathBuf::from("Music/TweMusic"));
         let settings_path = settings::default_path();
         let settings = settings_path.as_deref().map(Settings::load_from).unwrap_or_default();
@@ -204,6 +208,8 @@ impl Engine {
             local_path,
             local_dir,
             local_rx: None,
+            cover_rx: None,
+            cover_scan_started: false,
             local_tab: 0,
             local_group: None,
             local_target: None,
@@ -971,6 +977,44 @@ impl Engine {
         self.notify(text);
     }
 
+    /// Looks once, in the background, for covers in songs imported before covers were read.
+    fn poll_covers(&mut self) {
+        if let Some(rx) = &self.cover_rx {
+            match rx.try_recv() {
+                Ok(found) => {
+                    self.cover_rx = None;
+                    for (file, cover) in found {
+                        if let Some(song) = self.local.songs.iter_mut().find(|song| song.file == file) {
+                            song.cover = Some(cover);
+                        }
+                    }
+                    self.local.covers_scanned = true;
+                    self.save_local();
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.cover_rx = None,
+            }
+            return;
+        }
+        if self.cover_scan_started || self.local.covers_scanned {
+            return;
+        }
+        let Some(covers) = self.local.covers_dir.clone() else { return };
+        self.cover_scan_started = true;
+        let files: Vec<String> = self.local.songs.iter().filter(|song| song.cover.is_none()).map(|song| song.file.clone()).collect();
+        if files.is_empty() {
+            self.local.covers_scanned = true;
+            self.save_local();
+            return;
+        }
+        let dir = self.local_dir.clone();
+        let (tx, rx) = mpsc::channel();
+        self.cover_rx = Some(rx);
+        thread::spawn(move || {
+            let _ = tx.send(local::scan_covers(&dir, &covers, &files));
+        });
+    }
+
     fn save_local(&mut self) {
         if let Some(path) = &self.local_path {
             if let Err(error) = self.local.save_to(path) {
@@ -1063,6 +1107,7 @@ impl Engine {
     /// Collects finished worker results (stream, related songs, search, pick). Cheap; call often.
     pub fn poll(&mut self) {
         self.poll_local_import();
+        self.poll_covers();
         self.poll_stream();
         self.poll_related();
         self.top_up_shuffle();

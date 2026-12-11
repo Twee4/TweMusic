@@ -82,6 +82,15 @@ impl Art {
 /// Downloads and decodes one picture, shrunk to at most 360 px. Only the image hosts the library
 /// allows are contacted.
 fn download(url: &str) -> Option<Pixels> {
+    // A local song's cover is a file in the app's own covers folder, not a web address.
+    if let Some(name) = url.strip_prefix(twe_music::local::COVER_PREFIX) {
+        let path = twe_music::local::cover_path(name)?;
+        if std::fs::metadata(&path).ok()?.len() > 20 * 1024 * 1024 {
+            return None;
+        }
+        let picture = image::load_from_memory(&std::fs::read(path).ok()?).ok()?.thumbnail(360, 360).to_rgba8();
+        return Some(SharedPixelBuffer::clone_from_slice(picture.as_raw(), picture.width(), picture.height()));
+    }
     if !ytmusic::is_allowed_thumbnail_url(url) {
         return None;
     }
