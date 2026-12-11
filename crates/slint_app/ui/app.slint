@@ -51,6 +51,9 @@ global Glyphs {
     out property <string> search: "M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z";
     out property <string> check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
     out property <string> play-next: "M3 6h12v2H3zM3 11h12v2H3zM3 16h8v2H3zM17 11v8l6-4z";
+    out property <string> edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 000-1.41l-2.34-2.34a.996.996 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z";
+    out property <string> library-add: "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z";
+    out property <string> delete: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z";
     out property <string> up: "M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z";
     out property <string> down: "M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z";
     out property <string> moon: "M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z";
@@ -873,6 +876,15 @@ component TrackRow inherits Rectangle {
     in property <bool> can-move-up;
     in property <bool> can-move-down;
     in property <bool> can-drag;
+    // The extra entries of a local song's menu.
+    in property <bool> can-edit;
+    in property <bool> can-categorize;
+    in property <bool> can-uncategorize;
+    in property <bool> can-remove;
+    callback edit();
+    callback categorize();
+    callback uncategorize();
+    callback remove();
     // Where this row sits in its list, so the landing slot stops at the ends.
     in property <int> row-index;
     in property <int> row-count;
@@ -975,7 +987,7 @@ component TrackRow inherits Rectangle {
     changed drop-places => { if (root.dragging) { root.drag-changed(true, root.drop-places); } }
     // How many places the row would move if let go now, kept inside the list.
     property <int> drop-places: max(-root.row-index, min(root.row-count - 1 - root.row-index, Math.round(root.drag-dy / (root.height + 2px))));
-    property <int> menu-items: (root.can-queue ? 1 : 0) + (root.can-move-up ? 1 : 0) + (root.can-move-down ? 1 : 0);
+    property <int> menu-items: (root.can-queue ? 1 : 0) + (root.can-move-up ? 1 : 0) + (root.can-move-down ? 1 : 0) + (root.can-edit ? 1 : 0) + (root.can-categorize ? 1 : 0) + (root.can-uncategorize ? 1 : 0) + (root.can-remove ? 1 : 0);
     ta := TouchArea {
         clicked => { if (!root.suppress-click) { root.clicked(); } }
         moved => {
@@ -1045,6 +1057,26 @@ component TrackRow inherits Rectangle {
                     glyph: Glyphs.down;
                     label: "Move down";
                     activated => { root.move-down(); }
+                }
+                if root.can-edit : PopupItem {
+                    glyph: Glyphs.edit;
+                    label: "Edit";
+                    activated => { root.edit(); }
+                }
+                if root.can-categorize : PopupItem {
+                    glyph: Glyphs.library-add;
+                    label: "Categories";
+                    activated => { root.categorize(); }
+                }
+                if root.can-uncategorize : PopupItem {
+                    glyph: Glyphs.close;
+                    label: "Out of category";
+                    activated => { root.uncategorize(); }
+                }
+                if root.can-remove : PopupItem {
+                    glyph: Glyphs.delete;
+                    label: "Remove";
+                    activated => { root.remove(); }
                 }
             }
         }
@@ -1304,6 +1336,24 @@ export component AppWindow inherits Window {
     callback play-local(int);
     // true: choose a folder, false: choose files.
     callback import-local(bool);
+    // Management of local songs; `local-target` picks the row the next action is about.
+    in property <[string]> local-category-names;
+    in property <[bool]> local-flags;
+    in property <string> local-category-title;
+    // 0 none, 1 edit, 2 categories, 3 remove, 4 new category, 5 rename category, 6 delete category.
+    in-out property <int> local-dialog: 0;
+    in-out property <string> edit-title;
+    in-out property <string> edit-artist;
+    in-out property <string> category-name;
+    in-out property <string> target-title;
+    callback local-target(int);
+    callback save-local-edit(string, string);
+    callback toggle-local-category(int);
+    callback remove-local(bool);
+    callback remove-from-category();
+    callback create-local-category(string);
+    callback rename-local-category(string);
+    callback delete-local-category();
 
     // Library
     in property <[string]> playlists;
@@ -2202,6 +2252,11 @@ export component AppWindow inherits Window {
                                 selected: root.local-tab == 2;
                                 clicked => { root.local-tab = 2; root.local-group = -1; root.set-local-view(2, -1); }
                             }
+                            Chip {
+                                label: "Categories";
+                                selected: root.local-tab == 3;
+                                clicked => { root.local-tab = 3; root.local-group = -1; root.set-local-view(3, -1); }
+                            }
                         }
                     }
                     if root.local-tab > 0 : Flickable {
@@ -2213,10 +2268,28 @@ export component AppWindow inherits Window {
                                 selected: root.local-group == i;
                                 clicked => { root.local-group = i; root.set-local-view(root.local-tab, i); }
                             }
+                            if root.local-tab == 3 : Chip {
+                                label: "+ New";
+                                clicked => { root.category-name = ""; root.local-dialog = 4; }
+                            }
+                        }
+                    }
+                    if root.local-tab == 3 && root.local-group >= 0 : HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        TextButton {
+                            text: "Rename";
+                            filled: false;
+                            clicked => { root.category-name = root.local-category-title; root.local-dialog = 5; }
+                        }
+                        TextButton {
+                            text: "Delete category";
+                            filled: false;
+                            clicked => { root.local-dialog = 6; }
                         }
                     }
                     if root.local-rows.length == 0 : Text {
-                        text: root.local-tab == 0 ? "No songs yet. Import music files or a folder; they are moved into one music folder." : (root.local-groups.length == 0 ? "Nothing to group yet." : "Choose one above to see its songs.");
+                        text: root.local-tab == 3 && root.local-group < 0 && root.local-groups.length == 0 ? "No categories yet. Tap + New to make one." : root.local-tab == 0 ? "No songs yet. Import music files or a folder; they are moved into one music folder." : (root.local-groups.length == 0 ? "Nothing to group yet." : "Choose one above to see its songs.");
                         wrap: word-wrap;
                         font-size: 14px;
                         color: Palette.on-surface-variant;
@@ -2226,6 +2299,170 @@ export component AppWindow inherits Window {
                         can-queue: true;
                         queue-next => { root.queue-next(7, i); }
                         clicked => { root.play-local(i); }
+                        can-edit: true;
+                        can-categorize: true;
+                        can-remove: true;
+                        can-uncategorize: root.local-tab == 3 && root.local-group >= 0;
+                        edit => {
+                            root.local-target(i);
+                            root.edit-title = entry.title;
+                            root.edit-artist = entry.artist;
+                            root.local-dialog = 1;
+                        }
+                        categorize => { root.local-target(i); root.local-dialog = 2; }
+                        uncategorize => { root.local-target(i); root.remove-from-category(); }
+                        remove => { root.local-target(i); root.target-title = entry.title; root.local-dialog = 3; }
+                    }
+                }
+            }
+
+            // The dialogs of the Local page, over everything else on it.
+            if root.local-dialog != 0 : Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: #000000a0;
+                TouchArea {
+                    clicked => { root.local-dialog = 0; }
+                }
+                Rectangle {
+                    width: min(440px, parent.width - 32px);
+                    height: dialog-box.preferred-height + 48px;
+                    x: (parent.width - self.width) / 2;
+                    y: min(72px, max(0px, parent.height - self.height) / 2);
+                    background: Palette.glass-solid;
+                    border-radius: 28px;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-color: #00000090;
+                    // Keeps clicks inside the box from closing it.
+                    TouchArea { }
+                    dialog-box := VerticalLayout {
+                        padding: 24px;
+                        spacing: 14px;
+                        alignment: start;
+                        Text {
+                            text: root.local-dialog == 1 ? "Edit song" : (root.local-dialog == 2 ? "Categories" : (root.local-dialog == 3 ? "Remove song" : (root.local-dialog == 4 ? "New category" : (root.local-dialog == 5 ? "Rename category" : "Delete category"))));
+                            font-size: 22px;
+                            font-weight: 700;
+                            color: Palette.on-surface;
+                        }
+                        if root.local-dialog == 1 : VerticalLayout {
+                            spacing: 10px;
+                            Field {
+                                text <=> root.edit-title;
+                                placeholder: "Title";
+                                auto-focus: true;
+                            }
+                            Field {
+                                text <=> root.edit-artist;
+                                placeholder: "Artist";
+                                accepted => { root.save-local-edit(root.edit-title, root.edit-artist); root.local-dialog = 0; }
+                            }
+                        }
+                        if root.local-dialog == 2 : VerticalLayout {
+                            spacing: 4px;
+                            if root.local-category-names.length == 0 : Text {
+                                text: "No categories yet. Make one first.";
+                                font-size: 14px;
+                                color: Palette.on-surface-variant;
+                            }
+                            for name[i] in root.local-category-names : Rectangle {
+                                height: 44px;
+                                border-radius: 14px;
+                                background: pick.has-hover ? Palette.glass-hover : #00000000;
+                                animate background { duration: 100ms; }
+                                pick := TouchArea {
+                                    clicked => { root.toggle-local-category(i); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Icon {
+                                            glyph: Glyphs.check;
+                                            size: 20px;
+                                            fill: Palette.primary;
+                                            opacity: root.local-flags[i] ? 1.0 : 0.0;
+                                            animate opacity { duration: 120ms; }
+                                        }
+                                    }
+                                    Text {
+                                        text: name;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Palette.on-surface;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                        if root.local-dialog == 3 : Text {
+                            text: "Remove \"" + root.target-title + "\" from your library? The file stays in the music folder unless you delete it too.";
+                            wrap: word-wrap;
+                            font-size: 14px;
+                            color: Palette.on-surface-variant;
+                        }
+                        if root.local-dialog == 4 || root.local-dialog == 5 : Field {
+                            text <=> root.category-name;
+                            placeholder: "Category name";
+                            auto-focus: true;
+                            accepted => {
+                                if (root.local-dialog == 4) { root.create-local-category(root.category-name); } else { root.rename-local-category(root.category-name); }
+                                root.local-dialog = 0;
+                            }
+                        }
+                        if root.local-dialog == 6 : Text {
+                            text: "Delete \"" + root.local-category-title + "\"? The songs stay in your library.";
+                            wrap: word-wrap;
+                            font-size: 14px;
+                            color: Palette.on-surface-variant;
+                        }
+                        // Buttons
+                        if root.local-dialog == 3 : VerticalLayout {
+                            spacing: 8px;
+                            TextButton {
+                                text: "Remove from library";
+                                clicked => { root.remove-local(false); root.local-dialog = 0; }
+                            }
+                            TextButton {
+                                text: "Delete the file too";
+                                destructive: true;
+                                clicked => { root.remove-local(true); root.local-dialog = 0; }
+                            }
+                            TextButton {
+                                text: "Cancel";
+                                filled: false;
+                                clicked => { root.local-dialog = 0; }
+                            }
+                        }
+                        if root.local-dialog != 3 : HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            if root.local-dialog == 2 : TextButton {
+                                text: "New";
+                                filled: false;
+                                clicked => { root.category-name = ""; root.local-dialog = 4; }
+                            }
+                            if root.local-dialog != 2 : TextButton {
+                                text: "Cancel";
+                                filled: false;
+                                clicked => { root.local-dialog = 0; }
+                            }
+                            TextButton {
+                                text: root.local-dialog == 1 ? "Save" : (root.local-dialog == 2 ? "Done" : (root.local-dialog == 4 ? "Create" : (root.local-dialog == 5 ? "Save" : "Delete")));
+                                destructive: root.local-dialog == 6;
+                                clicked => {
+                                    if (root.local-dialog == 1) { root.save-local-edit(root.edit-title, root.edit-artist); }
+                                    if (root.local-dialog == 4) { root.create-local-category(root.category-name); }
+                                    if (root.local-dialog == 5) { root.rename-local-category(root.category-name); }
+                                    if (root.local-dialog == 6) { root.delete-local-category(); }
+                                    root.local-dialog = 0;
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -232,6 +232,7 @@ struct ListKey {
     lyrics: (Option<u64>, usize, bool),
     searches: u64,
     local: u64,
+    local_categories: u64,
 }
 
 /// Copies the engine's state into the window. Cheap values are set every time; the song lists
@@ -252,6 +253,10 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         selected_playlist: engine.selected_playlist,
         up_next: fingerprint(&engine.up_next_tracks()),
         lyrics: (engine.lyrics_for.map(|id| id.0), engine.lyrics.as_ref().map_or(0, |found| found.lines.len()), engine.lyrics_loading),
+        local_categories: engine.local.categories.iter().fold(
+            engine.local_target.as_deref().map_or(0, |file| file.len() as u64),
+            |acc, category| category.name.bytes().fold(acc.wrapping_mul(31).wrapping_add(category.files.len() as u64), |acc, byte| acc.wrapping_mul(31).wrapping_add(u64::from(byte))),
+        ),
         local: engine.local.songs.iter().fold(
             (u64::from(engine.local_tab) << 32) ^ engine.local_group.map_or(0, |group| group as u64 + 1) ^ u64::from(engine.local_importing()),
             |acc, song| song.file.bytes().chain(song.title.bytes()).chain(song.artist.bytes()).fold(acc.wrapping_mul(31).wrapping_add(11), |acc, byte| acc.wrapping_mul(31).wrapping_add(u64::from(byte))),
@@ -289,6 +294,13 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
             engine.local_groups().iter().map(|(name, count)| SharedString::from(format!("{name} ({count})"))).collect::<Vec<_>>(),
         )));
         window.set_local_busy(engine.local_importing());
+        window.set_local_category_names(ModelRc::new(VecModel::from(
+            engine.local.categories.iter().map(|category| SharedString::from(category.name.as_str())).collect::<Vec<_>>(),
+        )));
+        window.set_local_flags(ModelRc::new(VecModel::from(engine.local_target_flags())));
+        window.set_local_category_title(
+            engine.local_group.filter(|_| engine.local_tab == 3).and_then(|index| engine.local.categories.get(index)).map_or("", |category| category.name.as_str()).into(),
+        );
         window.set_local_summary(
             format!(
                 "{} songs, kept in {}",
@@ -555,7 +567,53 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let engine = Rc::clone(&engine);
         window.on_set_local_view(move |tab, group| {
-            engine.borrow_mut().set_local_view(tab.clamp(0, 2) as u8, usize::try_from(group).ok());
+            engine.borrow_mut().set_local_view(tab.clamp(0, 3) as u8, usize::try_from(group).ok());
+        });
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_local_target(move |index| engine.borrow_mut().set_local_target(index.max(0) as usize));
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_save_local_edit(move |title, artist| engine.borrow_mut().edit_local(title.as_str(), artist.as_str()));
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_toggle_local_category(move |category| engine.borrow_mut().toggle_local_category(category.max(0) as usize));
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_remove_local(move |delete_file| engine.borrow_mut().remove_local(delete_file));
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_remove_from_category(move || engine.borrow_mut().remove_from_shown_category());
+    }
+    {
+        let engine = Rc::clone(&engine);
+        let weak = window.as_weak();
+        window.on_create_local_category(move |name| {
+            let mut engine = engine.borrow_mut();
+            engine.create_local_category(name.as_str());
+            if let Some(window) = weak.upgrade() {
+                window.set_local_tab(i32::from(engine.local_tab));
+                window.set_local_group(engine.local_group.map_or(-1, |group| group as i32));
+            }
+        });
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_rename_local_category(move |name| engine.borrow_mut().rename_local_category(name.as_str()));
+    }
+    {
+        let engine = Rc::clone(&engine);
+        let weak = window.as_weak();
+        window.on_delete_local_category(move || {
+            engine.borrow_mut().delete_local_category();
+            if let Some(window) = weak.upgrade() {
+                window.set_local_group(-1);
+            }
         });
     }
     {
