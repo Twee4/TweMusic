@@ -1720,7 +1720,7 @@ export component AppWindow inherits Window {
                 property <bool> wide: self.width > 680px;
                 property <length> side: self.wide
                     ? max(120px, min(self.height - 190px, (self.width - 96px) * 0.34))
-                    : max(120px, min(self.height - 190px, (self.width - 64px) * 0.8));
+                    : max(100px, min((self.height - 190px) * 0.5, (self.width - 64px) * 0.6));
                 property <length> art-x: self.wide ? 32px : (self.width - self.side) / 2;
                 property <length> art-y: self.wide ? max(24px, (self.height - self.side - 90px) / 2) : 24px;
                 // The large artwork is a still rounded square (the morph stays in the player bar).
@@ -1756,11 +1756,14 @@ export component AppWindow inherits Window {
                 }
 
                 // Lyrics
-                if playview.wide : Rectangle {
-                    x: parent.art-x + parent.side + 32px;
-                    y: 24px;
-                    width: parent.width - self.x - 32px - (root.up-next-open || root.column-width <= 760px ? 0px : 40px);
-                    height: parent.height - 48px;
+                // Wide: to the right of the artwork. Narrow: below the artwork and its title.
+                Rectangle {
+                    x: playview.wide ? parent.art-x + parent.side + 32px : 24px;
+                    y: playview.wide ? 24px : parent.art-y + parent.side + 84px;
+                    width: playview.wide
+                        ? parent.width - self.x - 32px - (root.up-next-open || root.column-width <= 760px ? 0px : 40px)
+                        : parent.width - 48px;
+                    height: playview.wide ? parent.height - 48px : max(60px, parent.height - self.y - 12px);
                     clip: true;
                     if root.lyric-lines.length == 0 : Text {
                         text: root.lyric-status;
