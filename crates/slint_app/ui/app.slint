@@ -1818,12 +1818,14 @@ export component AppWindow inherits Window {
                                 width: self.text-w * root.lyric-progress;
                                 height: parent.height;
                                 clip: true;
+                                // No width and no eliding here: the text keeps its natural size and
+                                // starts exactly at the left edge, whatever the clip rectangle is.
                                 Text {
-                                    width: base.width;
+                                    x: 0px;
+                                    y: 0px;
                                     height: sweep.height;
                                     text: base.text;
-                                    overflow: elide;
-                                    horizontal-alignment: left;
+                                    wrap: no-wrap;
                                     vertical-alignment: center;
                                     font-size: base.font-size;
                                     font-weight: base.font-weight;
