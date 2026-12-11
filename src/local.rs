@@ -29,6 +29,9 @@ pub struct LocalSong {
     pub artist: String,
     pub album: Option<String>,
     pub duration_secs: u64,
+    /// File name of the cover picture in the covers folder, taken from the song's tags.
+    #[serde(default)]
+    pub cover: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +46,75 @@ pub struct Category {
 pub struct LocalLibrary {
     pub songs: Vec<LocalSong>,
     pub categories: Vec<Category>,
+    /// True once songs imported before covers existed have been checked for one.
+    pub covers_scanned: bool,
+    /// Where cover pictures are kept; not saved. Without it no covers are read.
+    #[serde(skip)]
+    pub covers_dir: Option<PathBuf>,
+}
+
+/// What a local song's `thumbnail_url` starts with: the rest is a file in the covers folder.
+pub const COVER_PREFIX: &str = "local-cover:";
+
+/// `covers`, next to `local.json`.
+pub fn default_covers_dir() -> Option<PathBuf> {
+    default_path().map(|path| path.with_file_name("covers"))
+}
+
+/// The file behind a `local-cover:` name, or `None` for a name that is not a plain file name.
+pub fn cover_path(name: &str) -> Option<PathBuf> {
+    is_plain_file_name(name)
+        .then(|| default_covers_dir().map(|dir| dir.join(name)))
+        .flatten()
+}
+
+/// Saves the picture embedded in `path`'s tags into `covers` and returns its file name.
+/// Pictures are named by their content, so an album's songs share one file.
+fn extract_cover(path: &Path, covers: &Path) -> Option<String> {
+    use lofty::{file::TaggedFileExt, picture::PictureType};
+    use std::hash::{Hash, Hasher};
+    let tagged = lofty::read_from_path(path).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let picture = tag
+        .pictures()
+        .iter()
+        .find(|picture| picture.pic_type() == PictureType::CoverFront)
+        .or_else(|| tag.pictures().first())?;
+    let data = picture.data();
+    // Only formats the app can show, and nothing absurd.
+    let extension = if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else if data.len() > 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        "webp"
+    } else {
+        return None;
+    };
+    if data.is_empty() || data.len() > 20 * 1024 * 1024 {
+        return None;
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    data.hash(&mut hasher);
+    let name = format!("{:016x}.{extension}", hasher.finish());
+    let target = covers.join(&name);
+    if !target.exists() {
+        fs::create_dir_all(covers).ok()?;
+        let temp = covers.join(format!("{name}.tmp"));
+        fs::write(&temp, data).ok()?;
+        fs::rename(&temp, &target).ok()?;
+    }
+    Some(name)
+}
+
+/// Looks for covers in the given songs' files (run this on a worker thread). Returns the file
+/// name and cover of each song that has one.
+pub fn scan_covers(dir: &Path, covers: &Path, files: &[String]) -> Vec<(String, String)> {
+    files
+        .iter()
+        .filter(|file| is_plain_file_name(file))
+        .filter_map(|file| extract_cover(&dir.join(file), covers).map(|cover| (file.clone(), cover)))
+        .collect()
 }
 
 /// What an import did.
@@ -145,8 +217,9 @@ fn read_tags(path: &Path) -> (Option<String>, Option<String>, Option<String>, u6
 }
 
 /// Describes the song in `path`, which is stored under `file`.
-fn read_song(path: &Path, file: &str) -> LocalSong {
+fn read_song(path: &Path, file: &str, covers: Option<&Path>) -> LocalSong {
     let (title, artist, album, duration_secs) = read_tags(path);
+    let cover = covers.and_then(|covers| extract_cover(path, covers));
     let stem = Path::new(file)
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -157,6 +230,7 @@ fn read_song(path: &Path, file: &str) -> LocalSong {
         artist: artist.unwrap_or_else(|| UNKNOWN_ARTIST.to_owned()),
         album,
         duration_secs,
+        cover,
     }
 }
 
@@ -255,7 +329,7 @@ impl LocalLibrary {
                 }
                 file
             };
-            let song = read_song(&dir.join(&file), &file);
+            let song = read_song(&dir.join(&file), &file, self.covers_dir.as_deref());
             self.songs.push(song);
             report.added += 1;
         }
@@ -443,7 +517,11 @@ impl LocalSong {
             album: self.album.clone(),
             duration: Duration::from_secs(self.duration_secs),
             video_id: Some(format!("{}{}", crate::models::LOCAL_PREFIX, self.file)),
-            thumbnail_url: None,
+            thumbnail_url: self
+                .cover
+                .as_ref()
+                .filter(|cover| is_plain_file_name(cover))
+                .map(|cover| format!("{COVER_PREFIX}{cover}")),
         }
     }
 }
@@ -564,8 +642,11 @@ mod tests {
             artist: artist.into(),
             album: album.map(str::to_owned),
             duration_secs: 1,
+            cover: None,
         };
         let library = LocalLibrary {
+            covers_scanned: false,
+            covers_dir: None,
             songs: vec![
                 song("b.mp3", "Beta", "Y", Some("Two")),
                 song("a.mp3", "alpha", "X", Some("One")),
@@ -618,6 +699,7 @@ mod tests {
             artist: "a".into(),
             album: None,
             duration_secs: 1,
+            cover: None,
         };
         assert!(song.path_in(Path::new("/music")).is_none());
         let ok = LocalSong {
@@ -641,8 +723,10 @@ mod tests {
             artist: "B".into(),
             album: None,
             duration_secs: 3,
+            cover: Some("x.jpg".into()),
         });
         library.create_category("X");
+        assert_eq!(library.songs[0].to_track().thumbnail_url.as_deref(), Some("local-cover:x.jpg"));
         library.save_to(&path).unwrap();
         let loaded = LocalLibrary::load_from(&path);
         assert_eq!(loaded.songs, library.songs);
