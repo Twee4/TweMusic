@@ -1804,7 +1804,8 @@ export component AppWindow inherits Window {
                                 // Gaps between verses show a note instead of an empty row.
                                 text: line == "" ? "♪" : line;
                                 overflow: elide;
-                                horizontal-alignment: left;
+                                // Centred under the artwork in a narrow window, left-aligned beside it.
+                                horizontal-alignment: playview.wide ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
                                 vertical-alignment: center;
                                 // A long line shrinks just enough to fit; lines further from the one
                                 // being sung are smaller still, shrinking about their left edge.
@@ -1817,7 +1818,7 @@ export component AppWindow inherits Window {
                             // The line being sung fills with colour as the song moves through it.
                             if row.current : sweep := Rectangle {
                                 property <length> text-w: min(base.preferred-width, base.width);
-                                x: base.x;
+                                x: base.x + (playview.wide ? 0px : (base.width - self.text-w) / 2);
                                 width: self.text-w * root.lyric-progress;
                                 height: parent.height;
                                 clip: true;
