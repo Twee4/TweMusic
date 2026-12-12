@@ -922,7 +922,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     let start = found.lines.get(index)?.time;
                     let gap = found.lines.get(index + 1).map_or(6.0, |next| next.time - start);
                     let sung_for = (gap * 0.85).clamp(1.0, 8.0);
-                    Some(((seconds - start) / sung_for).clamp(0.0, 1.0) as f32)
+                    let through = ((seconds - start) / sung_for).clamp(0.0, 1.0) as f32;
+                    Some(lyrics::word_progress(&found.lines.get(index)?.text, through))
                 })
                 .unwrap_or(0.0);
             window.set_lyric_progress(progress);

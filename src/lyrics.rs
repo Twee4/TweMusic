@@ -84,6 +84,37 @@ pub fn clean_title(title: &str) -> String {
     first.to_owned()
 }
 
+/// How much of a line's width is coloured when `t` (0 to 1) of its sung time has passed.
+/// The time is shared out among the words by length and each word fills with an ease, so the
+/// colour moves along the line word by word instead of at one steady speed.
+pub fn word_progress(text: &str, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let total = text.trim().chars().count();
+    let mut words: Vec<usize> = Vec::new();
+    for word in text.split_whitespace() {
+        words.push(word.chars().count());
+    }
+    if words.len() < 2 || total == 0 {
+        return t;
+    }
+    // Each word owns its letters plus the space after it.
+    let weights: Vec<f32> = words.iter().map(|len| *len as f32 + 1.0).collect();
+    let sum: f32 = weights.iter().sum();
+    let mut time_before = 0.0;
+    let mut chars_before = 0.0;
+    for (word, weight) in words.iter().zip(&weights) {
+        let slice = weight / sum;
+        if t <= time_before + slice {
+            let local = ((t - time_before) / slice).clamp(0.0, 1.0);
+            let eased = local * local * (3.0 - 2.0 * local);
+            return ((chars_before + *word as f32 * eased) / total as f32).clamp(0.0, 1.0);
+        }
+        time_before += slice;
+        chars_before += weight;
+    }
+    1.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,5 +154,19 @@ mod tests {
     fn cleans_titles() {
         assert_eq!(clean_title("Headlights (feat. KIDDO)"), "Headlights");
         assert_eq!(clean_title("Opurimananku - Sharin Amud Shapri - [With Malay translation]"), "Opurimananku");
+    }
+    #[test]
+    fn word_progress_steps_along_the_line() {
+        assert_eq!(word_progress("one two", 0.0), 0.0);
+        assert_eq!(word_progress("one two", 1.0), 1.0);
+        let mid = word_progress("aaaa bbbb", 0.5);
+        assert!((0.4..=0.6).contains(&mid), "{mid}");
+        let mut last = 0.0;
+        for step in 0..=40 {
+            let now = word_progress("the lust, the aftertaste", step as f32 / 40.0);
+            assert!(now >= last);
+            last = now;
+        }
+        assert_eq!(word_progress("single", 0.5), 0.5);
     }
 }
