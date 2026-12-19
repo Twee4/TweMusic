@@ -1737,10 +1737,9 @@ export component AppWindow inherits Window {
                     y: parent.art-y;
                 }
                 Text {
-                    visible: !playview.compact;
                     text: root.now-title;
                     x: parent.wide ? parent.art-x : 24px;
-                    y: parent.art-y + parent.side + 14px;
+                    y: parent.compact ? 12px : parent.art-y + parent.side + 14px;
                     width: parent.wide ? parent.side : parent.width - 48px;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -1749,10 +1748,9 @@ export component AppWindow inherits Window {
                     color: Palette.on-surface;
                 }
                 Text {
-                    visible: !playview.compact;
                     text: root.now-artist;
                     x: parent.wide ? parent.art-x : 24px;
-                    y: parent.art-y + parent.side + 46px;
+                    y: parent.compact ? 42px : parent.art-y + parent.side + 46px;
                     width: parent.wide ? parent.side : parent.width - 48px;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -1764,7 +1762,7 @@ export component AppWindow inherits Window {
                 // Wide: to the right of the artwork. Narrow: below the artwork and its title.
                 Rectangle {
                     x: playview.wide ? parent.art-x + parent.side + 32px : 24px;
-                    y: playview.wide ? 24px : (playview.compact ? 12px : parent.art-y + parent.side + 84px);
+                    y: playview.wide ? 24px : (playview.compact ? 72px : parent.art-y + parent.side + 84px);
                     width: playview.wide
                         ? parent.width - self.x - 32px - (root.up-next-open || root.column-width <= 760px ? 0px : 40px)
                         : parent.width - 48px;
