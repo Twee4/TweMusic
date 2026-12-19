@@ -1718,6 +1718,8 @@ export component AppWindow inherits Window {
                 background: Palette.glass;
                 // With room to spare, the artwork sits on the left and the lyrics on the right.
                 property <bool> wide: self.width > 680px;
+                // A narrow and short window has no room for the artwork: the lyrics get it all.
+                property <bool> compact: !self.wide && self.height < 480px;
                 property <length> side: self.wide
                     ? max(120px, min(self.height - 190px, (self.width - 96px) * 0.34))
                     : max(100px, min((self.height - 190px) * 0.5, (self.width - 64px) * 0.6));
@@ -1725,6 +1727,7 @@ export component AppWindow inherits Window {
                 property <length> art-y: self.wide ? max(24px, (self.height - self.side - 90px) / 2) : 24px;
                 // The large artwork is a still rounded square (the morph stays in the player bar).
                 Art {
+                    visible: !playview.compact;
                     tint: Palette.accent;
                     source: root.now-art;
                     border-radius: 32px;
@@ -1734,6 +1737,7 @@ export component AppWindow inherits Window {
                     y: parent.art-y;
                 }
                 Text {
+                    visible: !playview.compact;
                     text: root.now-title;
                     x: parent.wide ? parent.art-x : 24px;
                     y: parent.art-y + parent.side + 14px;
@@ -1745,6 +1749,7 @@ export component AppWindow inherits Window {
                     color: Palette.on-surface;
                 }
                 Text {
+                    visible: !playview.compact;
                     text: root.now-artist;
                     x: parent.wide ? parent.art-x : 24px;
                     y: parent.art-y + parent.side + 46px;
@@ -1759,7 +1764,7 @@ export component AppWindow inherits Window {
                 // Wide: to the right of the artwork. Narrow: below the artwork and its title.
                 Rectangle {
                     x: playview.wide ? parent.art-x + parent.side + 32px : 24px;
-                    y: playview.wide ? 24px : parent.art-y + parent.side + 84px;
+                    y: playview.wide ? 24px : (playview.compact ? 12px : parent.art-y + parent.side + 84px);
                     width: playview.wide
                         ? parent.width - self.x - 32px - (root.up-next-open || root.column-width <= 760px ? 0px : 40px)
                         : parent.width - 48px;
