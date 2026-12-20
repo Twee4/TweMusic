@@ -24,6 +24,8 @@ export global Palette {
     in property <color> glass: #ffffff14;
     in property <color> glass-hover: #ffffff26;
     in property <color> glass-solid: #2a2438;
+    // The pop-up menus: opaque, tinted like the cards.
+    in property <color> menu-surface: #3a3150;
     // Light or dark, and the colour for text and icons that sit on the accent colour.
     in property <bool> dark: true;
     in property <color> on-accent: #eaddff;
@@ -1037,7 +1039,7 @@ component TrackRow inherits Rectangle {
         width: 196px;
         height: 16px + 40px * root.menu-items;
         Rectangle {
-            background: Palette.glass-solid;
+            background: Palette.menu-surface;
             border-radius: 18px;
             drop-shadow-blur: 20px;
             drop-shadow-color: #00000080;
@@ -3018,7 +3020,7 @@ export component AppWindow inherits Window {
         width: 196px;
         height: 56px;
         Rectangle {
-            background: Palette.glass-solid;
+            background: Palette.menu-surface;
             border-radius: 18px;
             drop-shadow-blur: 20px;
             drop-shadow-color: #00000080;

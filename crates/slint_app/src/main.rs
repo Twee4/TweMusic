@@ -176,6 +176,11 @@ fn apply_palette(window: &AppWindow, scheme: &ColorScheme, dark: bool) {
     palette.set_glass(tint(glass));
     palette.set_glass_hover(tint(hover));
     palette.set_glass_solid(col!(scheme.surface_container_high));
+    // Menus are opaque but tinted like the cards: the card colour blended over the background.
+    let weight = if dark { 0.6_f32 } else { 0.92 };
+    let (base, card) = (scheme.surface, scheme.secondary_container);
+    let blend = |a: u8, b: u8| (f32::from(a) * (1.0 - weight) + f32::from(b) * weight).round() as u8;
+    palette.set_menu_surface(Color::from_rgb_u8(blend(base.r(), card.r()), blend(base.g(), card.g()), blend(base.b(), card.b())));
 }
 
 /// Side of the picture the album-art outline is cut from (twice the 56 px it is shown at).
