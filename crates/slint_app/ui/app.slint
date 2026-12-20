@@ -1263,6 +1263,9 @@ export component AppWindow inherits Window {
     in property <image> wave-image;
     in property <image> now-art-shaped;
     in property <[string]> lyric-lines;
+    // Each line in Latin letters (empty strings where there is nothing to show); no entries when off.
+    in property <[string]> lyric-roman;
+    property <length> lyric-row: root.lyric-roman.length > 0 ? 78px : 60px;
     in property <bool> lyric-synced;
     in property <[float]> lyric-times;
     in property <string> lyric-status;
@@ -1418,6 +1421,7 @@ export component AppWindow inherits Window {
     in-out property <bool> set-notifications: true;
     in-out property <bool> set-tray: false;
     in-out property <bool> set-dynamic-color: true;
+    in-out property <bool> set-romanize-lyrics: false;
     // 0 follow the desktop, 1 light, 2 dark.
     in-out property <int> theme-mode: 0;
     out property <bool> system-dark: SystemPalette.color-scheme != ColorScheme.light;
@@ -1787,8 +1791,8 @@ export component AppWindow inherits Window {
                             property <bool> current: i == root.lyric-index;
                             x: 0px;
                             width: parent.width;
-                            height: 60px;
-                            y: parent.height / 2 - 30px + (i - root.lyric-index) * 60px;
+                            height: root.lyric-row;
+                            y: parent.height / 2 - root.lyric-row / 2 + (i - root.lyric-index) * root.lyric-row;
                             // Lines fade and shrink (about their left edge) the further they are from
                             // the one being sung.
                             opacity: self.current ? 1.0 : (self.distance == 1 ? 0.55 : (self.distance == 2 ? 0.34 : (self.distance == 3 ? 0.2 : 0.1)));
@@ -1805,7 +1809,7 @@ export component AppWindow inherits Window {
                             base := Text {
                                 x: 20px;
                                 width: parent.width - 40px;
-                                height: parent.height;
+                                height: root.lyric-roman.length > 0 ? 50px : parent.height;
                                 text: line;
                                 overflow: elide;
                                 // Centred under the artwork in a narrow window, left-aligned beside it.
@@ -1819,12 +1823,25 @@ export component AppWindow inherits Window {
                                 color: parent.current ? Palette.on-surface-variant : Palette.on-surface;
                                 animate color { duration: 300ms; }
                             }
+                            // The line in Latin letters, when the setting is on and the line needs it.
+                            if root.lyric-roman.length > i && root.lyric-roman[i] != "" : Text {
+                                x: 20px;
+                                y: 46px;
+                                width: parent.width - 40px;
+                                height: 26px;
+                                text: root.lyric-roman[i];
+                                overflow: elide;
+                                font-size: 15px;
+                                vertical-alignment: center;
+                                horizontal-alignment: playview.wide ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
+                                color: Palette.on-surface-variant;
+                            }
                             // Gaps between verses show the Material 3 Expressive loading shape.
                             if line == "" : Image {
                                 width: 40px;
                                 height: 40px;
                                 x: playview.wide ? 20px : (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
+                                y: (base.height - self.height) / 2;
                                 source: root.interlude-shape;
                                 colorize: row.current ? Palette.primary : Palette.on-surface-variant;
                             }
@@ -1833,7 +1850,7 @@ export component AppWindow inherits Window {
                                 property <length> text-w: min(base.preferred-width, base.width);
                                 x: base.x + (playview.wide ? 0px : (base.width - self.text-w) / 2);
                                 width: self.text-w * root.lyric-progress;
-                                height: parent.height;
+                                height: base.height;
                                 clip: true;
                                 // No width and no eliding here: the text keeps its natural size and
                                 // starts exactly at the left edge, whatever the clip rectangle is.
@@ -1856,7 +1873,7 @@ export component AppWindow inherits Window {
                         width: 40px;
                         height: 40px;
                         x: playview.wide ? 20px : (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
+                        y: (parent.height - self.height) / 2 - (root.lyric-roman.length > 0 ? 14px : 0px);
                         source: root.interlude-shape;
                         colorize: Palette.primary;
                     }
@@ -1865,8 +1882,8 @@ export component AppWindow inherits Window {
                         for time[i] in root.lyric-times : TouchArea {
                             x: 0px;
                             width: parent.width;
-                            height: 60px;
-                            y: parent.height / 2 - 30px + (i - root.lyric-index) * 60px;
+                            height: root.lyric-row;
+                            y: parent.height / 2 - root.lyric-row / 2 + (i - root.lyric-index) * root.lyric-row;
                             mouse-cursor: pointer;
                             animate y { duration: 520ms; easing: cubic-bezier(0.2, 1.0, 0.3, 1.0); }
                             clicked => { root.seek(clamp(time / Math.max(root.now-length, 1), 0, 1)); }
@@ -2545,6 +2562,12 @@ export component AppWindow inherits Window {
                     description: "Play songs in random order, mixing in songs like the ones you play. It stays on the next time you open the app.";
                     on <=> root.shuffle;
                     toggled(value) => { root.settings-changed("shuffle", value); }
+                }
+                SwitchRow {
+                    title: "Romanize lyrics";
+                    description: "Show lyrics written in another script (Korean, Japanese, Chinese, Cyrillic) in Latin letters under each line. It is a rough, offline guess.";
+                    on <=> root.set-romanize-lyrics;
+                    toggled(value) => { root.settings-changed("romanize-lyrics", value); }
                 }
                 SwitchRow {
                     title: "Dynamic colour";

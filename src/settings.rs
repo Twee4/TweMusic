@@ -21,6 +21,8 @@ pub struct Settings {
     pub volume: u8,
     /// Repeat: 0 off, 1 the whole queue, 2 the current song.
     pub repeat: u8,
+    /// Show lyrics in Latin letters under the original line, when they are in another script.
+    pub romanize_lyrics: bool,
     /// Advanced, hand-edited only: when YouTube's bot check blocks the direct lookup, yt-dlp is
     /// used with no sign-in. Set this to a browser name from `ytdlp::BROWSERS` to have yt-dlp read
     /// that browser's signed-in session instead. Unset (or unknown) means no sign-in.
@@ -29,7 +31,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { notifications: true, tray: false, dynamic_color: true, theme: "system".into(), shuffle: false, volume: 100, repeat: 0, ytdlp_browser: None }
+        Self { notifications: true, tray: false, dynamic_color: true, theme: "system".into(), shuffle: false, volume: 100, repeat: 0, romanize_lyrics: false, ytdlp_browser: None }
     }
 }
 
@@ -64,16 +66,16 @@ mod tests {
 
     #[test]
     fn defaults_and_partial_files() {
-        assert_eq!(Settings::default(), Settings { notifications: true, tray: false, dynamic_color: true, theme: "system".into(), shuffle: false, volume: 100, repeat: 0, ytdlp_browser: None });
+        assert_eq!(Settings::default(), Settings { notifications: true, tray: false, dynamic_color: true, theme: "system".into(), shuffle: false, volume: 100, repeat: 0, romanize_lyrics: false, ytdlp_browser: None });
         let partial: Settings = serde_json::from_str(r#"{ "tray": true }"#).unwrap();
-        assert_eq!(partial, Settings { notifications: true, tray: true, dynamic_color: true, theme: "system".into(), shuffle: false, volume: 100, repeat: 0, ytdlp_browser: None });
+        assert_eq!(partial, Settings { notifications: true, tray: true, dynamic_color: true, theme: "system".into(), shuffle: false, volume: 100, repeat: 0, romanize_lyrics: false, ytdlp_browser: None });
     }
 
     #[test]
     fn round_trip_and_bad_file() {
         let dir = std::env::temp_dir().join(format!("twe-music-settings-{}", std::process::id()));
         let path = dir.join("settings.json");
-        let settings = Settings { notifications: false, tray: true, dynamic_color: false, theme: "dark".into(), shuffle: true, volume: 40, repeat: 1, ytdlp_browser: Some("firefox".to_owned()) };
+        let settings = Settings { notifications: false, tray: true, dynamic_color: false, theme: "dark".into(), shuffle: true, volume: 40, repeat: 1, romanize_lyrics: true, ytdlp_browser: Some("firefox".to_owned()) };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
         fs::write(&path, "not json").unwrap();
