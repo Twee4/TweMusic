@@ -1,7 +1,7 @@
 //! Rough romanization of lyric lines, entirely offline: Korean (Revised Romanization, without
-//! the sound changes between neighbouring letters), Japanese kana (Hepburn style; kanji are left
-//! as they are), Chinese (pinyin with tone marks) and Cyrillic. Lines that are already in Latin
-//! letters give `None`.
+//! the sound changes between neighbouring letters), Japanese (kana by letter tables; lines that
+//! mix kana with kanji are read by a dictionary), Chinese (pinyin with tone marks) and Cyrillic.
+//! Lines that are already in Latin letters give `None`.
 
 use pinyin::ToPinyin;
 
@@ -16,6 +16,14 @@ pub fn romanize(text: &str) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     let has_kana = chars.iter().any(|c| is_kana(*c));
     let has_hangul = chars.iter().any(|c| is_hangul(*c));
+    // Japanese with kanji: a dictionary gives the readings, which the letter tables cannot.
+    if has_kana && chars.iter().any(|c| is_han(*c)) {
+        let japanese = kakasi::convert(text).romaji;
+        let tidy = japanese.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !tidy.is_empty() && tidy != text.trim() {
+            return Some(tidy);
+        }
+    }
     let mut out = String::new();
     let mut changed = false;
     let mut i = 0;
@@ -286,5 +294,6 @@ mod tests {
         let line = romanize("君が好き").unwrap();
         assert!(line.contains("ga"), "{line}");
         assert!(!line.contains("jūn"), "{line}");
+        assert!(!line.chars().any(is_han), "{line}");
     }
 }
