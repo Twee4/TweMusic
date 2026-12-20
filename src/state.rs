@@ -229,6 +229,16 @@ impl AppState {
         added
     }
 
+    /// Takes a song out of the queue (never the one playing).
+    pub fn remove_from_queue(&mut self, id: TrackId) {
+        if self.current_track == Some(id) {
+            return;
+        }
+        self.queue.retain(|queued| *queued != id);
+        self.unshuffled.retain(|queued| *queued != id);
+        self.pinned.retain(|queued| *queued != id);
+    }
+
     /// The YouTube tracks queued after the current one (at most `limit`), for the Up next list.
     pub fn up_next(&self, limit: usize) -> Vec<Track> {
         let Some(index) = self.current_track.and_then(|id| self.queue.iter().position(|queued| *queued == id)) else {

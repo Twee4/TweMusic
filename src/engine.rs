@@ -430,6 +430,45 @@ impl Engine {
         self.stream_rx.is_some() || self.loading_since.is_some()
     }
 
+    pub fn current_is_disliked(&self) -> bool {
+        self.state.current_track().is_some_and(|track| self.library.is_disliked(track))
+    }
+
+    pub fn disliked_count(&self) -> usize {
+        self.library.disliked.len()
+    }
+
+    /// Takes back every dislike.
+    pub fn clear_disliked(&mut self) {
+        self.library.disliked.clear();
+        self.save_library();
+        self.notify("Dislikes cleared.");
+    }
+
+    /// Dislikes the current song (or takes the dislike back): it moves on to the next song, and
+    /// the song is not queued or suggested again.
+    pub fn toggle_dislike_current(&mut self) {
+        let Some(track) = self.state.current_track().cloned() else { return };
+        self.toggle_dislike(&track);
+    }
+
+    pub fn toggle_dislike(&mut self, track: &Track) {
+        if track.is_local() {
+            self.notify("Songs from your music folder can't be disliked. Remove them from the Local page instead.");
+            return;
+        }
+        if self.library.toggle_dislike(track) {
+            if self.state.current_track == Some(track.id) {
+                self.skip(true);
+            }
+            self.state.remove_from_queue(track.id);
+            self.notify("Disliked. It won't be queued or suggested again.");
+        } else {
+            self.notify("Dislike removed.");
+        }
+        self.save_library();
+    }
+
     pub fn current_is_liked(&self) -> bool {
         self.state.current_track().is_some_and(|track| self.library.is_liked(track))
     }
@@ -1094,7 +1133,8 @@ impl Engine {
         let liked: Vec<SavedTrack> = self.library.playlists.first().map(|playlist| playlist.tracks.clone()).unwrap_or_default();
         let (query, why) = pick_plan(&self.library.history, &liked, day, self.hour);
         // Skip what was just heard, so the pick is something new.
-        let skip: HashSet<String> = self.library.history.iter().take(10).map(|saved| saved.video_id.clone()).collect();
+        let mut skip: HashSet<String> = self.library.history.iter().take(10).map(|saved| saved.video_id.clone()).collect();
+        skip.extend(self.library.disliked.iter().map(|saved| saved.video_id.clone()));
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let _ = tx.send(fetch_pick(&query, why, day, &skip));
@@ -1185,6 +1225,8 @@ impl Engine {
             Err(TryRecvError::Disconnected) => Ok(Vec::new()),
         };
         self.related_rx = None;
+        // Songs the user disliked are never queued.
+        let result = result.map(|tracks| tracks.into_iter().filter(|track| !self.library.is_disliked(track)).collect::<Vec<_>>());
         if self.random_start_pending {
             self.random_start_pending = false;
             match result {

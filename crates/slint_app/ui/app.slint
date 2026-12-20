@@ -1293,6 +1293,11 @@ export component AppWindow inherits Window {
     in property <float> wave-extent: 0;
     out property <length> seek-width: seek.bar-width;
     in property <bool> now-liked: false;
+    in property <bool> now-disliked: false;
+    // How many songs are disliked (the Settings page can take them all back).
+    in property <int> disliked-count: 0;
+    callback toggle-dislike();
+    callback clear-disliked();
     in property <float> progress: 0;
     // Length of the current song in seconds (0 when unknown); the arrow keys seek 5 s at a time.
     in property <float> now-length: 0;
@@ -2587,6 +2592,42 @@ export component AppWindow inherits Window {
                             alignment: center;
                             horizontal-stretch: 1;
                             Text {
+                                text: "Disliked songs";
+                                font-size: 16px;
+                                font-weight: 600;
+                                color: Palette.on-surface;
+                            }
+                            Text {
+                                text: root.disliked-count == 0 ? "Songs you dislike are skipped and never queued or suggested again." : "\{root.disliked-count} disliked. They are skipped and never queued or suggested again.";
+                                overflow: elide;
+                                font-size: 13px;
+                                color: Palette.on-surface-variant;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            TextButton {
+                                text: "Clear all";
+                                filled: false;
+                                width: 96px;
+                                enabled: root.disliked-count > 0;
+                                clicked => { root.clear-disliked(); }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 72px;
+                    border-radius: 20px;
+                    background: Palette.glass;
+                    HorizontalLayout {
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 16px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
                                 text: "Theme";
                                 font-size: 16px;
                                 font-weight: 600;
@@ -2722,6 +2763,19 @@ export component AppWindow inherits Window {
                         diameter: 40px;
                         icon-size: 22px;
                         clicked => { root.toggle-like(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    RoundButton {
+                        glyph: root.now-disliked
+                            ? "M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
+                            : "M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm0 12l-4.34 4.34L12 14H3v-2l3-7h9v10zm4-12h4v12h-4z";
+                        fill: #00000000;
+                        ink: root.now-disliked ? Palette.accent.brighter(0.6) : Palette.ink;
+                        diameter: 40px;
+                        icon-size: 22px;
+                        clicked => { root.toggle-dislike(); }
                     }
                 }
                 VerticalLayout {
