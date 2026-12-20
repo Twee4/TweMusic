@@ -809,6 +809,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let (mut button_morph, mut loader_morph) = (shape::Morph::new(), shape::Morph::new());
         let mut loader_clock = 0.0_f32;
         let mut loader_drawn = false;
+        let (mut interlude_morph, mut interlude_clock, mut interlude_drawn) = (shape::Morph::new(), 0.0_f32, false);
         let mut button_drawn = false;
         let mut art_key: Option<(usize, u32, u32)> = None;
         let mut art_small: Option<Vec<u8>> = None;
@@ -927,6 +928,29 @@ fn main() -> Result<(), slint::PlatformError> {
                 })
                 .unwrap_or(0.0);
             window.set_lyric_progress(progress);
+            // In a gap between lyric lines the same loading shapes morph and turn.
+            let in_gap = engine
+                .borrow()
+                .lyrics
+                .as_ref()
+                .filter(|found| found.synced)
+                .is_some_and(|found| match usize::try_from(line) {
+                    Ok(index) => found.lines.get(index).is_some_and(|current| current.text.trim().is_empty()),
+                    // Before the first line: the intro.
+                    Err(_) => !found.lines.is_empty(),
+                });
+            if in_gap {
+                interlude_clock += dt;
+                let which = (interlude_clock / 0.6) as usize % loader_shapes.len();
+                interlude_morph.step(&loader_shapes[which], dt, 2.0);
+                let cut = interlude_morph.mask(&white, BUTTON_SIZE, 0.9);
+                window.set_interlude_shape(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&cut, BUTTON_SIZE, BUTTON_SIZE)));
+                interlude_drawn = true;
+            } else if interlude_drawn {
+                interlude_drawn = false;
+                interlude_clock = 0.0;
+                window.set_interlude_shape(Image::default());
+            }
             // Light or dark: the setting, or the desktop's preference when it says "system".
             let wanted_dark = match engine.borrow().settings.theme.as_str() {
                 "light" => false,

@@ -1285,6 +1285,8 @@ export component AppWindow inherits Window {
     in-out property <bool> up-next-open: true;
     in property <image> play-shape;
     in property <image> loader-shape;
+    // The shape that morphs in a gap between lyric lines (cut out in Rust, like the loader above).
+    in property <image> interlude-shape;
     in property <float> wave-extent: 0;
     out property <length> seek-width: seek.bar-width;
     in property <bool> now-liked: false;
@@ -1781,12 +1783,12 @@ export component AppWindow inherits Window {
                     // Time-synced lyrics: the line being sung stays in the middle.
                     if root.lyric-lines.length > 0 && root.lyric-synced : Rectangle {
                         for line[i] in root.lyric-lines : row := Rectangle {
-                            property <int> distance: Math.abs(i - max(root.lyric-index, 0));
+                            property <int> distance: Math.abs(i - root.lyric-index);
                             property <bool> current: i == root.lyric-index;
                             x: 0px;
                             width: parent.width;
                             height: 60px;
-                            y: parent.height / 2 - 30px + (i - max(root.lyric-index, 0)) * 60px;
+                            y: parent.height / 2 - 30px + (i - root.lyric-index) * 60px;
                             // Lines fade and shrink (about their left edge) the further they are from
                             // the one being sung.
                             opacity: self.current ? 1.0 : (self.distance == 1 ? 0.55 : (self.distance == 2 ? 0.34 : (self.distance == 3 ? 0.2 : 0.1)));
@@ -1795,7 +1797,7 @@ export component AppWindow inherits Window {
                             animate opacity { duration: 360ms; }
                             // Not shown: the width the line would take at full size.
                             measure := Text {
-                                text: line == "" ? "♪" : line;
+                                text: line;
                                 font-size: 28px;
                                 font-weight: 700;
                                 visible: false;
@@ -1804,8 +1806,7 @@ export component AppWindow inherits Window {
                                 x: 20px;
                                 width: parent.width - 40px;
                                 height: parent.height;
-                                // Gaps between verses show a note instead of an empty row.
-                                text: line == "" ? "♪" : line;
+                                text: line;
                                 overflow: elide;
                                 // Centred under the artwork in a narrow window, left-aligned beside it.
                                 horizontal-alignment: playview.wide ? TextHorizontalAlignment.left : TextHorizontalAlignment.center;
@@ -1817,6 +1818,15 @@ export component AppWindow inherits Window {
                                 font-weight: 700;
                                 color: parent.current ? Palette.on-surface-variant : Palette.on-surface;
                                 animate color { duration: 300ms; }
+                            }
+                            // Gaps between verses show the Material 3 Expressive loading shape.
+                            if line == "" : Image {
+                                width: 40px;
+                                height: 40px;
+                                x: playview.wide ? 20px : (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: root.interlude-shape;
+                                colorize: row.current ? Palette.primary : Palette.on-surface-variant;
                             }
                             // The line being sung fills with colour as the song moves through it.
                             if row.current : sweep := Rectangle {
@@ -1841,13 +1851,22 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                    // Before the first line (the intro) the loading shape sits where the sung line will be.
+                    if root.lyric-lines.length > 0 && root.lyric-synced && root.lyric-index < 0 : Image {
+                        width: 40px;
+                        height: 40px;
+                        x: playview.wide ? 20px : (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: root.interlude-shape;
+                        colorize: Palette.primary;
+                    }
                     // Tapping a line jumps the song to it.
                     if root.lyric-lines.length > 0 && root.lyric-synced : Rectangle {
                         for time[i] in root.lyric-times : TouchArea {
                             x: 0px;
                             width: parent.width;
                             height: 60px;
-                            y: parent.height / 2 - 30px + (i - max(root.lyric-index, 0)) * 60px;
+                            y: parent.height / 2 - 30px + (i - root.lyric-index) * 60px;
                             mouse-cursor: pointer;
                             animate y { duration: 520ms; easing: cubic-bezier(0.2, 1.0, 0.3, 1.0); }
                             clicked => { root.seek(clamp(time / Math.max(root.now-length, 1), 0, 1)); }
