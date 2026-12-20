@@ -24,6 +24,7 @@ use twe_music::{
     engine::{self, Action, Engine},
     lyrics,
     models::Track,
+    romanize,
     theme::ColorScheme,
     ytmusic,
 };
@@ -238,7 +239,7 @@ struct ListKey {
     selected_playlist: usize,
     playlist_names: u64,
     up_next: u64,
-    lyrics: (Option<u64>, usize, bool),
+    lyrics: (Option<u64>, usize, bool, bool),
     searches: u64,
     local: u64,
     local_categories: u64,
@@ -261,7 +262,7 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         playlist: fingerprint(&engine.playlist_tracks()),
         selected_playlist: engine.selected_playlist,
         up_next: fingerprint(&engine.up_next_tracks()),
-        lyrics: (engine.lyrics_for.map(|id| id.0), engine.lyrics.as_ref().map_or(0, |found| found.lines.len()), engine.lyrics_loading),
+        lyrics: (engine.lyrics_for.map(|id| id.0), engine.lyrics.as_ref().map_or(0, |found| found.lines.len()), engine.lyrics_loading, engine.settings.romanize_lyrics),
         local_categories: engine.local.categories.iter().fold(
             engine.local_target.as_deref().map_or(0, |file| file.len() as u64),
             |acc, category| category.name.bytes().fold(acc.wrapping_mul(31).wrapping_add(category.files.len() as u64), |acc, byte| acc.wrapping_mul(31).wrapping_add(u64::from(byte))),
@@ -321,6 +322,13 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         window.set_lyric_lines(ModelRc::new(VecModel::from(
             engine.lyrics.as_ref().map(|found| found.lines.iter().map(|line| SharedString::from(line.text.as_str())).collect::<Vec<_>>()).unwrap_or_default(),
         )));
+        // Lines in another script get a Latin-letter line under them, when that is switched on.
+        let roman: Vec<String> = match engine.lyrics.as_ref().filter(|_| engine.settings.romanize_lyrics) {
+            Some(found) => found.lines.iter().map(|line| romanize::romanize(&line.text).unwrap_or_default()).collect(),
+            None => Vec::new(),
+        };
+        let any_roman = roman.iter().any(|line| !line.is_empty());
+        window.set_lyric_roman(ModelRc::new(VecModel::from(if any_roman { roman.into_iter().map(SharedString::from).collect() } else { Vec::new() })));
         window.set_lyric_times(ModelRc::new(VecModel::from(
             engine.lyrics.as_ref().filter(|found| found.synced).map(|found| found.lines.iter().map(|line| line.time as f32).collect::<Vec<_>>()).unwrap_or_default(),
         )));
@@ -708,6 +716,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 "notifications" => settings.notifications = value,
                 "tray" => settings.tray = value,
                 "dynamic-color" => settings.dynamic_color = value,
+                "romanize-lyrics" => settings.romanize_lyrics = value,
                 _ => {}
             });
             if name.as_str() == "tray" {
@@ -724,6 +733,7 @@ fn main() -> Result<(), slint::PlatformError> {
         window.set_set_notifications(settings.notifications);
         window.set_set_tray(settings.tray);
         window.set_set_dynamic_color(settings.dynamic_color);
+        window.set_set_romanize_lyrics(settings.romanize_lyrics);
         window.set_theme_mode(match settings.theme.as_str() {
             "light" => 1,
             "dark" => 2,
