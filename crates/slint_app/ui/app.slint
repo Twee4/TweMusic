@@ -1783,12 +1783,12 @@ export component AppWindow inherits Window {
                     // Time-synced lyrics: the line being sung stays in the middle.
                     if root.lyric-lines.length > 0 && root.lyric-synced : Rectangle {
                         for line[i] in root.lyric-lines : row := Rectangle {
-                            property <int> distance: Math.abs(i - max(root.lyric-index, 0));
+                            property <int> distance: Math.abs(i - root.lyric-index);
                             property <bool> current: i == root.lyric-index;
                             x: 0px;
                             width: parent.width;
                             height: 60px;
-                            y: parent.height / 2 - 30px + (i - max(root.lyric-index, 0)) * 60px;
+                            y: parent.height / 2 - 30px + (i - root.lyric-index) * 60px;
                             // Lines fade and shrink (about their left edge) the further they are from
                             // the one being sung.
                             opacity: self.current ? 1.0 : (self.distance == 1 ? 0.55 : (self.distance == 2 ? 0.34 : (self.distance == 3 ? 0.2 : 0.1)));
@@ -1851,13 +1851,22 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                    // Before the first line (the intro) the loading shape sits where the sung line will be.
+                    if root.lyric-lines.length > 0 && root.lyric-synced && root.lyric-index < 0 : Image {
+                        width: 40px;
+                        height: 40px;
+                        x: playview.wide ? 20px : (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: root.interlude-shape;
+                        colorize: Palette.primary;
+                    }
                     // Tapping a line jumps the song to it.
                     if root.lyric-lines.length > 0 && root.lyric-synced : Rectangle {
                         for time[i] in root.lyric-times : TouchArea {
                             x: 0px;
                             width: parent.width;
                             height: 60px;
-                            y: parent.height / 2 - 30px + (i - max(root.lyric-index, 0)) * 60px;
+                            y: parent.height / 2 - 30px + (i - root.lyric-index) * 60px;
                             mouse-cursor: pointer;
                             animate y { duration: 520ms; easing: cubic-bezier(0.2, 1.0, 0.3, 1.0); }
                             clicked => { root.seek(clamp(time / Math.max(root.now-length, 1), 0, 1)); }

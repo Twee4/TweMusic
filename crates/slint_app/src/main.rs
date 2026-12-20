@@ -934,8 +934,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 .lyrics
                 .as_ref()
                 .filter(|found| found.synced)
-                .and_then(|found| found.lines.get(usize::try_from(line).ok()?))
-                .is_some_and(|current| current.text.trim().is_empty());
+                .is_some_and(|found| match usize::try_from(line) {
+                    Ok(index) => found.lines.get(index).is_some_and(|current| current.text.trim().is_empty()),
+                    // Before the first line: the intro.
+                    Err(_) => !found.lines.is_empty(),
+                });
             if in_gap {
                 interlude_clock += dt;
                 let which = (interlude_clock / 0.6) as usize % loader_shapes.len();
