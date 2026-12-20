@@ -853,11 +853,36 @@ impl Engine {
         self.local_target = file;
     }
 
-    pub fn edit_local(&mut self, title: &str, artist: &str) {
-        if let Some(file) = self.local_target.clone() {
-            self.local.edit(&file, title, artist);
-            self.save_local();
+    /// The album or artist the Local page is showing, by name (its index can shift when songs change).
+    fn shown_group_name(&self) -> Option<String> {
+        let by_artist = match self.local_tab {
+            1 => false,
+            2 => true,
+            _ => return None,
+        };
+        self.local.groups(by_artist).get(self.local_group?).map(|(name, _)| name.clone())
+    }
+
+    /// Points the page at the album or artist of that name again, or at the list when it is gone.
+    fn restore_group(&mut self, name: Option<String>) {
+        if let Some(name) = name {
+            self.local_group = self.local.groups(self.local_tab == 2).iter().position(|(existing, _)| *existing == name);
         }
+    }
+
+    pub fn edit_local(&mut self, title: &str, artist: &str) {
+        let Some(file) = self.local_target.clone() else { return };
+        let shown = self.shown_group_name();
+        self.local.edit(&file, title, artist);
+        self.restore_group(shown);
+        // The copy of the song in the queue and the player bar changes too.
+        if let Some(fresh) = self.local.song(&file).map(|song| song.to_track()) {
+            for track in self.state.tracks.iter_mut().filter(|track| track.id == fresh.id) {
+                track.title = fresh.title.clone();
+                track.artist = fresh.artist.clone();
+            }
+        }
+        self.save_local();
     }
 
     pub fn toggle_local_category(&mut self, category: usize) {
@@ -871,8 +896,10 @@ impl Engine {
     pub fn remove_local(&mut self, delete_file: bool) {
         let Some(file) = self.local_target.take() else { return };
         let dir = self.local_dir.clone();
+        let shown = self.shown_group_name();
         match self.local.remove_song(&file, delete_file.then_some(dir.as_path())) {
             Ok(()) => {
+                self.restore_group(shown);
                 self.save_local();
                 self.notify(if delete_file { "Song deleted." } else { "Removed from your library." });
             }

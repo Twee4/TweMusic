@@ -299,6 +299,9 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
         window.set_selected_playlist(engine.selected_playlist as i32);
         window.set_playlist_title(engine.library.playlists.get(engine.selected_playlist).map_or("", |playlist| playlist.name.as_str()).into());
         window.set_library_rows(entries_of(&engine.playlist_tracks(), art, |_| false));
+        // The engine can move the page to another album or artist (after an edit or a removal).
+        window.set_local_tab(i32::from(engine.local_tab));
+        window.set_local_group(engine.local_group.map_or(-1, |group| group as i32));
         window.set_local_rows(entries_of(&engine.local_tracks(), art, |_| false));
         window.set_local_groups(ModelRc::new(VecModel::from(
             engine.local_groups().iter().map(|(name, count)| SharedString::from(format!("{name} ({count})"))).collect::<Vec<_>>(),
