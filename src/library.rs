@@ -80,6 +80,9 @@ pub struct Library {
     /// Recent searches, newest first. Added later, like `history`.
     #[serde(default)]
     pub searches: Vec<String>,
+    /// Songs the user does not want: they are not queued or suggested again. Added later.
+    #[serde(default)]
+    pub disliked: Vec<SavedTrack>,
 }
 
 /// How many recently played tracks are kept.
@@ -193,7 +196,8 @@ impl Library {
         }
     }
 
-    /// Likes or unlikes a track and returns whether it is liked afterwards.
+    /// Likes or unlikes a track and returns whether it is liked afterwards. Liking a song
+    /// takes back a dislike.
     pub fn toggle_like(&mut self, track: &Track) -> bool {
         if self.is_liked(track) {
             if let Some(video_id) = track.video_id.as_deref() {
@@ -201,7 +205,38 @@ impl Library {
             }
             false
         } else {
-            self.add(0, track)
+            let liked = self.add(0, track);
+            if liked {
+                self.set_disliked(track, false);
+            }
+            liked
+        }
+    }
+
+    pub fn is_disliked(&self, track: &Track) -> bool {
+        track.video_id.as_deref().is_some_and(|video_id| self.disliked.iter().any(|saved| saved.video_id == video_id))
+    }
+
+    /// Dislikes or takes back the dislike; returns whether the song is disliked afterwards.
+    /// Disliking a song also removes it from Liked songs. Local songs cannot be disliked.
+    pub fn toggle_dislike(&mut self, track: &Track) -> bool {
+        let now = !self.is_disliked(track);
+        self.set_disliked(track, now);
+        if now {
+            if let Some(video_id) = track.video_id.as_deref() {
+                self.remove(0, video_id);
+            }
+        }
+        self.is_disliked(track)
+    }
+
+    fn set_disliked(&mut self, track: &Track, disliked: bool) {
+        let Some(video_id) = track.video_id.as_deref() else { return };
+        self.disliked.retain(|saved| saved.video_id != video_id);
+        if disliked {
+            if let Some(saved) = SavedTrack::from_track(track) {
+                self.disliked.insert(0, saved);
+            }
         }
     }
 
@@ -275,6 +310,28 @@ mod tests {
             video_id: Some(video_id.to_owned()),
             thumbnail_url: None,
         }
+    }
+
+    #[test]
+    fn disliking_and_liking_undo_each_other() {
+        let mut library = Library::new();
+        let song = sample("aaaaaaaaaaa");
+        assert!(library.toggle_like(&song));
+        assert!(library.toggle_dislike(&song));
+        assert!(library.is_disliked(&song));
+        assert!(!library.is_liked(&song), "disliking removes the like");
+        assert!(library.toggle_like(&song));
+        assert!(!library.is_disliked(&song), "liking takes the dislike back");
+        assert!(library.toggle_dislike(&song));
+        assert!(!library.toggle_dislike(&song));
+        assert!(library.disliked.is_empty());
+    }
+
+    #[test]
+    fn old_library_files_have_no_dislikes() {
+        let old = r#"{ "playlists": [] }"#;
+        let loaded: Library = serde_json::from_str(old).unwrap();
+        assert!(loaded.disliked.is_empty());
     }
 
     #[test]

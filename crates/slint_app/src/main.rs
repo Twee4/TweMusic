@@ -374,6 +374,8 @@ fn sync(window: &AppWindow, engine: &Engine, art: &mut Art, key: &mut ListKey, n
     window.set_playing(engine.is_playing());
     window.set_loading(engine.is_loading());
     window.set_now_liked(engine.current_is_liked());
+    window.set_now_disliked(engine.current_is_disliked());
+    window.set_disliked_count(engine.disliked_count() as i32);
     window.set_progress(match (engine.position, engine.duration) {
         (Some(position), Some(duration)) if duration > 0.0 => (position / duration) as f32,
         _ => 0.0,
@@ -449,6 +451,14 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let engine = Rc::clone(&engine);
         window.on_toggle_like(move || engine.borrow_mut().toggle_like_current());
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_toggle_dislike(move || engine.borrow_mut().toggle_dislike_current());
+    }
+    {
+        let engine = Rc::clone(&engine);
+        window.on_clear_disliked(move || engine.borrow_mut().clear_disliked());
     }
 
     {
