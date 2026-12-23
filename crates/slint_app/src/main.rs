@@ -744,6 +744,7 @@ fn main() -> Result<(), slint::PlatformError> {
         window.set_set_tray(settings.tray);
         window.set_set_dynamic_color(settings.dynamic_color);
         window.set_set_romanize_lyrics(settings.romanize_lyrics);
+        window.set_quick_action(i32::from(settings.quick_action));
         window.set_theme_mode(match settings.theme.as_str() {
             "light" => 1,
             "dark" => 2,
@@ -764,6 +765,17 @@ fn main() -> Result<(), slint::PlatformError> {
             });
             if let Some(window) = weak.upgrade() {
                 window.set_theme_mode(mode);
+            }
+        });
+    }
+
+    {
+        let engine = Rc::clone(&engine);
+        let weak = window.as_weak();
+        window.on_quick_action_chosen(move |action| {
+            engine.borrow_mut().update_settings(|settings| settings.quick_action = action.clamp(0, 3) as u8);
+            if let Some(window) = weak.upgrade() {
+                window.set_quick_action(action.clamp(0, 3));
             }
         });
     }
