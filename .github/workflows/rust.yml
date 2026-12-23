@@ -1,10 +1,18 @@
 name: Rust
 
 on:
+  # Every pushed branch is built, so a branch can be checked before its pull request exists.
   push:
-    branches: [ "main" ]
+    branches: [ "**" ]
   pull_request:
     branches: [ "main" ]
+  # Run by hand from the Actions tab to also get a release build to download.
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the run that is still going.
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,7 +26,28 @@ jobs:
     - uses: actions/checkout@v4
     - name: System libraries for the Slint window
       run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libdbus-1-dev pkg-config
+    - uses: Swatinem/rust-cache@v2
     - name: Build
       run: cargo build --verbose
     - name: Run tests
       run: cargo test --verbose
+
+  # Only when started by hand: an optimised Linux binary, to download from the run's page.
+  # It needs mpv and yt-dlp installed on the machine that runs it.
+  release-binary:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: System libraries for the Slint window
+      run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libdbus-1-dev pkg-config
+    - uses: Swatinem/rust-cache@v2
+    - name: Build release
+      run: cargo build --release -p twe_slint
+    - uses: actions/upload-artifact@v4
+      with:
+        name: twemusic-linux-x86_64
+        path: target/release/twe_slint
+        if-no-files-found: error
