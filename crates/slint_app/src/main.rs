@@ -195,9 +195,9 @@ fn square_thumbnail(pixels: &Pixels, size: u32) -> Option<Vec<u8>> {
 /// and white, so the window can colour it). `phase` moves the wave along.
 fn wave_image(width: f32, amplitude: f32, phase: f32) -> Image {
     const SCALE: f32 = 2.0;
-    const WAVELENGTH: f32 = 26.0;
+    const WAVELENGTH: f32 = 36.0;
     const HEIGHT: f32 = 12.0;
-    const SWING: f32 = 3.0;
+    const SWING: f32 = 1.6;
     const HALF_STROKE: f32 = 2.0;
     let (columns, rows) = ((width * SCALE).ceil().max(1.0) as u32, (HEIGHT * SCALE) as u32);
     let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(columns, rows);
@@ -910,7 +910,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // The progress bar waves while the song plays and settles flat when it pauses.
             let target_wave = if playing { 1.0 } else { 0.0 };
             wave_amplitude += (target_wave - wave_amplitude) * (1.0 - (-dt * 8.0).exp());
-            wave_phase = (wave_phase + dt * 5.0) % std::f32::consts::TAU;
+            wave_phase = (wave_phase + dt * 4.0) % std::f32::consts::TAU;
             // The engine reports the position a few times a second; in between, the bar is moved on
             // by the time that has passed so the thumb and wave glide.
             let reported = window.get_progress();
