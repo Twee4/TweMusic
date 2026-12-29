@@ -197,7 +197,7 @@ fn wave_image(width: f32, amplitude: f32, phase: f32) -> Image {
     const SCALE: f32 = 2.0;
     const WAVELENGTH: f32 = 36.0;
     const HEIGHT: f32 = 12.0;
-    const SWING: f32 = 1.6;
+    const SWING: f32 = 3.0;
     const HALF_STROKE: f32 = 2.0;
     let (columns, rows) = ((width * SCALE).ceil().max(1.0) as u32, (HEIGHT * SCALE) as u32);
     let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(columns, rows);
